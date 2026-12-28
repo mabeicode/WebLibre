@@ -398,92 +398,176 @@ Future<BackupFolderCheck> probeWebDavTarget(
 /// The same promise as [publishArchiveToSaf]: `<fileName>.partial` first, a
 /// check that the collection holds every byte, and only then the rename that
 /// makes it a backup.
+///
+/// Both halves of that are courtesies rather than conditions. A collection that
+/// refuses the staged name, or answers `MOVE` with anything but a success, gets
+/// the archive written straight under its final name; a server that takes a
+/// 4 KiB probe and then refuses the real upload for a reason of its own policy
+/// is exactly what this has to survive. What it reports when it cannot has to
+/// name the stage and the server's answer: "could not write" alone leaves the
+/// next reader guessing between a refused body, a refused rename and a
+/// collection that moved.
 Future<Uri> publishArchiveToWebDav({
   required File archive,
   required Uri target,
   required String fileName,
 }) async {
   final collection = _asCollection(target);
-  final config = await _configFor(collection);
+
+  final WebDavConfig config;
+  try {
+    config = await _configFor(collection);
+  } on BackupTargetUnavailable catch (error) {
+    // Nothing has been written yet, but "choose another folder" is advice a
+    // WebDAV user cannot act on: say what is actually wrong with this task.
+    throw BackupWriteFailed(
+      detail:
+          error.detail ??
+          'No WebDAV collection matches the one this task targets',
+    );
+  }
+
   final auth = _authorizationHeader(config);
   final client = http.Client();
 
   final finalUri = collection.resolve(Uri.encodeComponent(fileName));
-  final partialUri = collection.resolve(
+  final stagedUri = collection.resolve(
     Uri.encodeComponent('$fileName$partialArchiveSuffix'),
   );
 
-  Future<void> discardPartial() async {
+  const binary = {'Content-Type': 'application/octet-stream'};
+
+  String answer(_Reply reply) {
+    final body = reply.body.trim();
+    final excerpt = body.isEmpty
+        ? ''
+        : ' — ${body.length > 160 ? '${body.substring(0, 160)}…' : body}';
+    return 'HTTP ${reply.statusCode}$excerpt';
+  }
+
+  // The URI is part of the sentence on purpose: whether the server minded the
+  // collection, the staged name or the file's own name is exactly what a person
+  // reading the banner can answer without a log.
+  Never refused(String stage, Uri uri, _Reply reply) {
+    final text = '$stage ($uri): ${answer(reply)}';
+    logger.w('WebDAV refused the backup: $text');
+    throw BackupWriteFailed(detail: text);
+  }
+
+  Future<_Reply> send(
+    String method,
+    Uri uri, {
+    Map<String, String>? headers,
+    List<int>? body,
+    File? fileBody,
+    required String stage,
+    Duration timeout = webDavProbeTimeout,
+  }) async {
     try {
-      await _send(client, 'DELETE', partialUri, auth, timeout: webDavProbeTimeout);
+      return await _send(
+        client,
+        method,
+        uri,
+        auth,
+        headers: headers,
+        body: body,
+        fileBody: fileBody,
+        timeout: timeout,
+      );
+    } on BackupWriteFailed {
+      rethrow;
+    } on TimeoutException {
+      throw BackupWriteFailed(
+        detail: '$stage ($uri): the server stopped answering',
+      );
+    } catch (error) {
+      // `package:http` reports a connection the server closed mid-body as its
+      // own `ClientException`, not an `IOException`, and a body that never went
+      // out is still a publish that failed at a named stage.
+      throw BackupWriteFailed(detail: '$stage ($uri): $error');
+    }
+  }
+
+  Future<void> discardStaged() async {
+    try {
+      await _send(
+        client,
+        'DELETE',
+        stagedUri,
+        auth,
+        timeout: webDavProbeTimeout,
+      );
     } catch (error) {
       logger.w('Could not remove the half-written backup: $error');
     }
   }
 
   try {
-    final upload = await _send(
-      client,
+    var placed = false;
+
+    final staged = await send(
       'PUT',
-      partialUri,
-      auth,
-      headers: const {'Content-Type': 'application/octet-stream'},
+      stagedUri,
+      headers: binary,
       fileBody: archive,
+      stage: 'writing the backup',
       timeout: webDavTransferTimeout,
     );
-    if (!upload.isSuccess) {
-      await discardPartial();
-      _failStatus(upload.statusCode, partialUri, 'uploading the backup');
+
+    if (staged.isSuccess) {
+      final moved = await send(
+        'MOVE',
+        stagedUri,
+        headers: {'Destination': finalUri.toString(), 'Overwrite': 'T'},
+        stage: 'renaming the backup',
+      );
+      if (moved.isSuccess) {
+        placed = true;
+      } else {
+        logger.w('WebDAV refused the rename: ${moved.statusCode}');
+        await discardStaged();
+      }
+    } else {
+      logger.w('WebDAV refused the staged name: ${staged.statusCode}');
+      await discardStaged();
     }
 
-    // The rename is the commit. Servers that refuse MOVE get the file written
-    // once more under its real name rather than no backup at all.
-    final moved = await _send(
-      client,
-      'MOVE',
-      partialUri,
-      auth,
-      headers: {'Destination': finalUri.toString(), 'Overwrite': 'T'},
-      timeout: webDavProbeTimeout,
-    );
-    if (!moved.isSuccess) {
-      logger.w('WebDAV refused the rename: ${moved.statusCode}');
-      final rewrite = await _send(
-        client,
+    if (!placed) {
+      final direct = await send(
         'PUT',
         finalUri,
-        auth,
-        headers: const {'Content-Type': 'application/octet-stream'},
+        headers: binary,
         fileBody: archive,
+        stage: 'writing the backup under its final name',
         timeout: webDavTransferTimeout,
       );
-      if (!rewrite.isSuccess) {
-        await discardPartial();
-        _failStatus(rewrite.statusCode, finalUri, 'writing the backup');
-      }
-      await discardPartial();
+      if (!direct.isSuccess) refused('writing the backup', finalUri, direct);
+      await discardStaged();
     }
 
     final expected = await archive.length();
-    final check = await _send(
-      client,
+    final check = await send(
       'PROPFIND',
       finalUri,
-      auth,
       headers: _propFindHeaders,
       body: utf8.encode(_propFindBody),
-      timeout: webDavProbeTimeout,
+      stage: 'reading the backup back',
     );
-    if (!check.isSuccess) {
-      _failStatus(check.statusCode, finalUri, 'reading the backup back');
-    }
+    if (!check.isSuccess) refused('reading the backup back', finalUri, check);
+
     final stored = int.tryParse(_xmlTag(check.body, 'getcontentlength') ?? '');
     if (stored != null && stored != expected) {
       logger.w('The collection holds $stored of $expected bytes');
       // A file that would fail its own unpack is worse than no file: it looks
       // like a backup and is not one.
       try {
-        await _send(client, 'DELETE', finalUri, auth, timeout: webDavProbeTimeout);
+        await _send(
+          client,
+          'DELETE',
+          finalUri,
+          auth,
+          timeout: webDavProbeTimeout,
+        );
       } catch (error) {
         logger.w('Could not remove the incomplete backup: $error');
       }

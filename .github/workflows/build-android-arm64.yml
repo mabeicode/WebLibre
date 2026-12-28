@@ -184,6 +184,10 @@ jobs:
             || { echo "备份未接 WebDAV 目标" >&2; exit 1; }
           grep -q 'listWebDavArchives' "$list_screen" \
             || { echo "列表页没有 WebDAV 还原入口" >&2; exit 1; }
+          grep -q 'writing the backup under its final name' "$webdav" \
+            || { echo "上传没有退到最终名" >&2; exit 1; }
+          grep -q 'BackupWriteFailed(detail: text)' "$webdav" \
+            || { echo "失败没有带上服务端答复" >&2; exit 1; }
           ! grep -q "'http://" "$webdav" "$config" \
             || { echo "WebDAV 层出现明文 http 字面量" >&2; exit 1; }
 
