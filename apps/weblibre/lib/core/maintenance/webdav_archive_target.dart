@@ -152,7 +152,48 @@ Future<_Reply> _send(
   File? fileBody,
   Duration timeout = webDavTransferTimeout,
 }) async {
-  final request = http.StreamedRequest(method, uri);
+  // One hop at most, and the method is kept: `package:http` follows redirects by
+  // default, and for a `PUT`/`MOVE` that means dart:io turns it into a `GET` of
+  // the new location — a 200 that looks like a successful write of a file the
+  // server never stored. Which is exactly the shape of "the upload said it was
+  // fine and the file is not there".
+  var target = uri;
+  for (var hop = 0; hop <= 1; hop++) {
+    final reply = await _sendOnce(
+      client,
+      method,
+      target,
+      authorization,
+      headers: headers,
+      body: body,
+      fileBody: fileBody,
+      timeout: timeout,
+    );
+    if (reply.statusCode < 300 || reply.statusCode >= 400) return reply;
+
+    final location = reply.headers['location'];
+    if (location == null) return reply;
+    final next = Uri.parse(location);
+    target = next.isAbsolute ? next : target.resolve(location);
+    logger.w('WebDAV redirected $method ${reply.statusCode} to $target');
+  }
+  // Two redirects on one request mean the server is not saying where to write.
+  throw BackupWriteFailed(detail: 'The collection kept redirecting $method');
+}
+
+Future<_Reply> _sendOnce(
+  http.Client client,
+  String method,
+  Uri uri,
+  String? authorization, {
+  Map<String, String>? headers,
+  List<int>? body,
+  File? fileBody,
+  Duration timeout = webDavTransferTimeout,
+}) async {
+  final request = http.StreamedRequest(method, uri)
+    ..followRedirects = false
+    ..maxRedirects = 0;
   request.headers.addAll({
     if (authorization != null) 'Authorization': authorization,
     ...?headers,
