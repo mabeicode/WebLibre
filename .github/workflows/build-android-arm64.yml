@@ -192,6 +192,12 @@ jobs:
             || { echo "读回只有一次 PROPFIND" >&2; exit 1; }
           grep -q 'collectionContents' "$webdav" \
             || { echo "失败没有列出集合内容" >&2; exit 1; }
+          grep -q 'sizeLadder' "$webdav" \
+            || { echo "没有尺寸/名字的探测阶梯" >&2; exit 1; }
+          grep -q 'storedBytesAt' "$webdav" \
+            || { echo "读回没有落到任意 URI 的实现" >&2; exit 1; }
+          grep -q 'followRedirects = false' "$webdav" \
+            || { echo "重定向仍然会吃掉方法" >&2; exit 1; }
           ! grep -q "'http://" "$webdav" "$config" \
             || { echo "WebDAV 层出现明文 http 字面量" >&2; exit 1; }
 

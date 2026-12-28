@@ -20,6 +20,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_mozilla_components/flutter_mozilla_components.dart';
 import 'package:http/http.dart' as http;
@@ -491,7 +492,16 @@ Future<Uri> publishArchiveToWebDav({
   // this take two days; this is the part that replaces the log.
   final trail = <String>[];
 
-  String stamp(String step, int status) => '$step $status';
+  // A status on its own is not enough. A server that answers `PUT` with 200 and
+  // stores nothing puts its reason in the body, not in the code — Cloudreve
+  // does exactly that, so the body has to be part of the trail.
+  String stamp(String step, _Reply reply) {
+    final body = reply.body.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final excerpt = body.isEmpty
+        ? ''
+        : ' "${body.length > 80 ? '${body.substring(0, 80)}…' : body}"';
+    return '$step ${reply.statusCode}$excerpt';
+  }
 
   String answer(_Reply reply) {
     final body = reply.body.trim();
@@ -553,43 +563,97 @@ Future<Uri> publishArchiveToWebDav({
         auth,
         timeout: webDavProbeTimeout,
       );
-      trail.add(stamp('DELETE ${stagedUri.pathSegments.last}', dropped.statusCode));
+      trail.add(stamp('DELETE ${stagedUri.pathSegments.last}', dropped));
     } catch (error) {
       logger.w('Could not remove the half-written backup: $error');
     }
   }
 
-  /// What the collection says it holds at [finalUri], or null when it says
-  /// nothing is there. `-1` is "there, but the size was not reported".
+  /// What the collection says it holds at [uri], or null when it says nothing
+  /// is there. `-1` is "there, but the size was not reported".
   ///
   /// The pause is not politeness: a collection that indexes writes behind a
   /// queue (NAS gateways do) answers 404 to its own successful `PUT` for a
   /// moment, and reporting that as a lost backup would be wrong twice over.
-  Future<int?> readBackStoredBytes() async {
-    for (var attempt = 1; attempt <= 3; attempt++) {
+  Future<int?> storedBytesAt(
+    Uri uri, {
+    int attempts = 3,
+    bool trace = true,
+    String stage = 'reading the backup back',
+  }) async {
+    final name = uri.pathSegments.isEmpty
+        ? 'the collection'
+        : uri.pathSegments.last;
+    for (var attempt = 1; attempt <= attempts; attempt++) {
       if (attempt > 1) {
         await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
       }
       final check = await send(
         'PROPFIND',
-        finalUri,
+        uri,
         headers: _propFindHeaders,
         body: utf8.encode(_propFindBody),
-        stage: 'reading the backup back',
+        stage: stage,
       );
-      trail.add(stamp('PROPFIND #$attempt', check.statusCode));
+      if (trace) trail.add(stamp('PROPFIND #$attempt $name', check));
       if (check.isSuccess) {
         return int.tryParse(_xmlTag(check.body, 'getcontentlength') ?? '') ?? -1;
       }
       if (check.statusCode != 404) return null;
     }
 
-    final head = await send('HEAD', finalUri, stage: 'reading the backup back');
-    trail.add(stamp('HEAD', head.statusCode));
+    final head = await send('HEAD', uri, stage: stage);
+    if (trace) trail.add(stamp('HEAD $name', head));
     if (head.isSuccess) {
       return int.tryParse(head.headers['content-length'] ?? '') ?? -1;
     }
     return null;
+  }
+
+  /// The read-back that decides the publish.
+  Future<int?> readBackStoredBytes() => storedBytesAt(finalUri);
+
+  /// Three uploads cheap enough to always be affordable, sized and named to
+  /// separate the three things a server can be refusing: writes in general, the
+  /// size, and the file name. Only runs once a real upload has failed to land,
+  /// so a healthy collection never pays for it.
+  Future<void> sizeLadder() async {
+    final mark = DateTime.now().millisecondsSinceEpoch;
+    final probes = <MapEntry<String, Uint8List>>[
+      MapEntry('mweb-probe-64k-$mark', Uint8List(64 * 1024)),
+      MapEntry('mweb-probe-64k-$mark.weblibre', Uint8List(64 * 1024)),
+      MapEntry('mweb-probe-8m-$mark', Uint8List(8 * 1024 * 1024)),
+    ];
+
+    for (final probe in probes) {
+      final uri = collection.resolve(Uri.encodeComponent(probe.key));
+      final size = '${(probe.value.length / 1024).round()} KiB';
+      try {
+        final put = await send(
+          'PUT',
+          uri,
+          headers: binary,
+          body: probe.value,
+          stage: 'uploading the $size probe',
+          timeout: webDavTransferTimeout,
+        );
+        final stored = await storedBytesAt(
+          uri,
+          attempts: 2,
+          trace: false,
+          stage: 'reading the $size probe back',
+        );
+        final kept = stored == null
+            ? 'accepted by PUT ${put.statusCode}, not stored'
+            : 'stored, ${stored < 0 ? 'size unreported' : '$stored bytes'}';
+        trail.add('probe ${probe.key} ($size): $kept');
+        if (stored != null) {
+          await send('DELETE', uri, stage: 'clearing a probe away');
+        }
+      } catch (error) {
+        trail.add('probe ${probe.key} ($size): $error');
+      }
+    }
   }
 
   /// The names the collection shows, for a failure that has to explain itself.
@@ -604,7 +668,7 @@ Future<Uri> publishArchiveToWebDav({
       body: utf8.encode(_propFindBody),
       stage: 'listing the collection',
     );
-    trail.add(stamp('PROPFIND collection', list.statusCode));
+    trail.add(stamp('PROPFIND collection', list));
     if (!list.isSuccess) return '(not listed)';
 
     final names = <String>[];
@@ -635,22 +699,32 @@ Future<Uri> publishArchiveToWebDav({
       stage: 'writing the backup',
       timeout: webDavTransferTimeout,
     );
-    trail.add(stamp('PUT ${stagedUri.pathSegments.last}', staged.statusCode));
+    trail.add(stamp('PUT ${stagedUri.pathSegments.last}', staged));
 
-    if (staged.isSuccess) {
+    // A rename is only worth asking for when the name it would rename is
+    // actually there. Cloudreve answers the staged `PUT` with 200 and keeps
+    // nothing, and the `MOVE 404` that follows says less than this check does.
+    final stagedThere = staged.isSuccess
+        ? await storedBytesAt(stagedUri, attempts: 1, trace: false)
+        : null;
+
+    if (staged.isSuccess && stagedThere != null) {
       final moved = await send(
         'MOVE',
         stagedUri,
         headers: {'Destination': finalUri.toString(), 'Overwrite': 'T'},
         stage: 'renaming the backup',
       );
-      trail.add(stamp('MOVE', moved.statusCode));
+      trail.add(stamp('MOVE', moved));
       if (moved.isSuccess) {
         placed = true;
       } else {
         logger.w('WebDAV refused the rename: ${moved.statusCode}');
         await discardStaged();
       }
+    } else if (staged.isSuccess) {
+      trail.add('the staged name: PUT ${staged.statusCode}, and it is not there');
+      await discardStaged();
     } else {
       logger.w('WebDAV refused the staged name: ${staged.statusCode}');
       await discardStaged();
@@ -665,7 +739,7 @@ Future<Uri> publishArchiveToWebDav({
         stage: 'writing the backup under its final name',
         timeout: webDavTransferTimeout,
       );
-      trail.add(stamp('PUT ${finalUri.pathSegments.last}', direct.statusCode));
+      trail.add(stamp('PUT ${finalUri.pathSegments.last}', direct));
       if (!direct.isSuccess) refused('writing the backup', finalUri, direct);
       await discardStaged();
     }
@@ -673,11 +747,14 @@ Future<Uri> publishArchiveToWebDav({
     final expected = await archive.length();
     final stored = await readBackStoredBytes();
     if (stored == null) {
+      await sizeLadder();
       final names = await collectionContents();
       throw BackupWriteFailed(
         detail:
             'reading the backup back ($finalUri): the collection does not '
-            'show it; it holds $names${history()}',
+            'show it; it holds $names${history()} — the server answered the '
+            "upload with a success and kept nothing: check the WebDAV account's "
+            'write permission and the storage policy\'s size and type limits',
       );
     }
     if (stored >= 0 && stored != expected) {
