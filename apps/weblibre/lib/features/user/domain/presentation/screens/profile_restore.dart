@@ -128,7 +128,9 @@ class ProfileRestoreScreen extends HookConsumerWidget {
           final segments = backupFileUri.pathSegments;
           final named = segments.isEmpty
               ? ''
-              : Uri.decodeComponent(segments.last);
+              // pathSegments is already decoded; a second pass would throw on
+              // a name that contains a percent sign.
+              : segments.last;
           return BackupArchiveName.tryParse(named);
         }
         final file = await SafUtil().documentFileFromUri(

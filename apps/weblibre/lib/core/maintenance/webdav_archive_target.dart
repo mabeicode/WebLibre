@@ -221,7 +221,9 @@ List<_Entry> _parseMultiStatus(String xml, Uri directory) {
     final displayName = _xmlTag(block, 'displayname');
     final pathName = absolute.pathSegments.isEmpty
         ? ''
-        : Uri.decodeComponent(absolute.pathSegments.last);
+        // Already decoded by pathSegments; decoding again would throw on a
+        // name that legitimately contains a percent sign.
+        : absolute.pathSegments.last;
     final name = displayName ?? pathName;
     if (name.isEmpty) continue;
 
@@ -369,7 +371,7 @@ Future<BackupFolderCheck> probeWebDavTarget(
         SafFolderVerdict.writable,
         folderName: collection.pathSegments.isEmpty
             ? collection.host
-            : Uri.decodeComponent(collection.pathSegments.last),
+            : collection.pathSegments.last,
       );
     } finally {
       client.close();
