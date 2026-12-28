@@ -31,6 +31,7 @@ import 'package:weblibre/core/maintenance/maintenance_lease.dart';
 import 'package:weblibre/core/maintenance/maintenance_outcome.dart';
 import 'package:weblibre/core/maintenance/maintenance_runner.dart';
 import 'package:weblibre/core/maintenance/saf_archive_target.dart';
+import 'package:weblibre/core/maintenance/webdav_archive_target.dart';
 import 'package:weblibre/core/startup/maintenance_evidence.dart';
 import 'package:weblibre/core/startup/maintenance_scanner.dart';
 import 'package:weblibre/core/startup/models/startup_config.dart';
@@ -225,16 +226,16 @@ class StartupMaintenanceScreen extends HookWidget {
           ).pack(secret, integrityCheck: integrityCheck);
         },
         verifyTarget: (targetTree) async =>
-            backupTargetFailure(await probeBackupTarget(targetTree)),
+            backupTargetFailure(await probeArchiveTarget(targetTree)),
         publisher: (archive, targetTree, fileName) async {
-          await publishArchiveToSaf(
+          await publishArchive(
             archive: archive,
-            targetTree: targetTree,
+            target: targetTree,
             fileName: fileName,
           );
         },
         unpacker: (sourceFile, staging, secret) async {
-          await withArchiveFromSaf(
+          await withArchiveFrom(
             sourceUri: sourceFile,
             local: File(p.join(staging.parent.path, 'incoming.weblibre')),
             use: (archive) => SecureArchiveUnpack(

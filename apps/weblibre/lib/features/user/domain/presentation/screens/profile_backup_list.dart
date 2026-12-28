@@ -21,8 +21,10 @@ import 'package:flutter_material_design_icons/flutter_material_design_icons.dart
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:weblibre/core/maintenance/backup_archive_name.dart';
+import 'package:weblibre/core/maintenance/webdav_archive_target.dart';
 import 'package:weblibre/core/providers/format.dart';
 import 'package:weblibre/core/routing/routes.dart';
+import 'package:weblibre/core/webdav/webdav_config.dart';
 import 'package:weblibre/features/user/domain/presentation/utils/backup_folder_picker.dart';
 import 'package:weblibre/features/user/domain/providers.dart';
 import 'package:weblibre/features/user/domain/providers/backup_directory.dart';
@@ -45,6 +47,96 @@ class ProfileBackupListScreen extends HookConsumerWidget {
     }
   }
 
+  /// Lists what the WebDAV collection holds, and restores whatever is picked.
+  ///
+  /// Reached from the app bar rather than from the body: the body is about the
+  /// folder. This screen is also the only place that turns a picked file into a
+  /// restore, and it has to work with no folder set at all — the case the
+  /// server exists for.
+  Future<void> _browseWebDav(BuildContext context, WidgetRef ref) async {
+    final config = await WebDavConfigStore().load();
+    if (!context.mounted) return;
+    if (config == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _speaksChineseHere(context)
+                ? '还没有配置 WebDAV 服务器'
+                : 'No WebDAV server is set up yet',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final chosen = await showDialog<Uri>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          _speaksChineseHere(dialogContext)
+              ? '从 WebDAV 还原'
+              : 'Restore from WebDAV',
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: FutureBuilder<List<WebDavArchive>>(
+            future: listWebDavArchives(config.directoryUri),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: LinearProgressIndicator(),
+                );
+              }
+              if (snapshot.hasError) {
+                return Text(snapshot.error.toString());
+              }
+              final archives = snapshot.data ?? <WebDavArchive>[];
+              if (archives.isEmpty) {
+                return Text(
+                  _speaksChineseHere(context)
+                      ? '服务器上还没有备份'
+                      : 'No backups on the server yet',
+                );
+              }
+              return ListView.builder(
+                shrinkWrap: true,
+                itemCount: archives.length,
+                itemBuilder: (context, index) {
+                  final archive = archives[index];
+                  final parsed = BackupArchiveName.tryParse(archive.name);
+                  final format = ref.read(formatProvider.notifier);
+                  final when = archive.modifiedAt;
+                  return ListTile(
+                    title: Text(parsed?.profileName ?? archive.name),
+                    subtitle: Text(
+                      [
+                        if (when != null) format.fullDateTime(when),
+                        if (archive.sizeBytes != null)
+                          '${(archive.sizeBytes! / (1024 * 1024)).toStringAsFixed(1)} MB',
+                      ].join(' · '),
+                    ),
+                    onTap: () => Navigator.of(dialogContext).pop(archive.uri),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(_speaksChineseHere(dialogContext) ? '取消' : 'Cancel'),
+          ),
+        ],
+      ),
+    );
+
+    if (chosen != null && context.mounted) {
+      await _handleSelection(context, chosen);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dirUri = ref.watch(backupDirectoryUriProvider);
@@ -55,6 +147,13 @@ class ProfileBackupListScreen extends HookConsumerWidget {
       appBar: AppBar(
         title: Text(l10n.user_backupsTitle),
         actions: [
+          IconButton(
+            icon: const Icon(MdiIcons.cloudOutline),
+            tooltip: _speaksChineseHere(context)
+                ? '从 WebDAV 还原'
+                : 'Restore from WebDAV',
+            onPressed: () => _browseWebDav(context, ref),
+          ),
           IconButton(
             icon: const Icon(MdiIcons.folderCog),
             tooltip: l10n.user_changeBackupFolderTooltip,
@@ -144,3 +243,10 @@ class ProfileBackupListScreen extends HookConsumerWidget {
     );
   }
 }
+
+/// The two sentences this screen adds, in the two languages the app ships.
+///
+/// Not in the ARB set on purpose: those generate the checked-in
+/// `l10n/generated` files, and nothing in the build regenerates them.
+bool _speaksChineseHere(BuildContext context) =>
+    Localizations.localeOf(context).languageCode == 'zh';

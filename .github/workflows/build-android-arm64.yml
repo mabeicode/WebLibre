@@ -164,6 +164,29 @@ jobs:
           ! grep -q 'SetupGoal.values' "$onboarding" \
             || { echo "引导页仍遍历全部目标" >&2; exit 1; }
 
+      - name: Gate (WebDAV backup path is wired)
+        run: |
+          set -euo pipefail
+          webdav=apps/weblibre/lib/core/maintenance/webdav_archive_target.dart
+          config=apps/weblibre/lib/core/webdav/webdav_config.dart
+          runner=apps/weblibre/lib/presentation/startup_maintenance_screen.dart
+          service=apps/weblibre/lib/features/user/domain/services/user_backup.dart
+          list_screen=apps/weblibre/lib/features/user/domain/presentation/screens/profile_backup_list.dart
+          test -f "$webdav" || { echo "缺少 WebDAV 传输层" >&2; exit 1; }
+          test -f "$config" || { echo "缺少 WebDAV 凭据存储" >&2; exit 1; }
+          grep -q 'probeArchiveTarget' "$runner" \
+            || { echo "维护屏未按目标分发写前检查" >&2; exit 1; }
+          grep -q 'publishArchive(' "$runner" \
+            || { echo "维护屏未按目标分发发布" >&2; exit 1; }
+          grep -q 'withArchiveFrom(' "$service" \
+            || { echo "还原仍只认 SAF 文件" >&2; exit 1; }
+          grep -q 'loadEnabled' "$service" \
+            || { echo "备份未接 WebDAV 目标" >&2; exit 1; }
+          grep -q 'listWebDavArchives' "$list_screen" \
+            || { echo "列表页没有 WebDAV 还原入口" >&2; exit 1; }
+          ! grep -q "'http://" "$webdav" "$config" \
+            || { echo "WebDAV 层出现明文 http 字面量" >&2; exit 1; }
+
       - name: Build fdroidStable arm64 APK
         working-directory: apps/weblibre
         run: flutter build apk --release --flavor fdroidStable --target-platform android-arm64 --split-per-abi --no-tree-shake-icons

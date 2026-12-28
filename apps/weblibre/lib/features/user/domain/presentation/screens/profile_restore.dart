@@ -24,6 +24,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saf_util/saf_util.dart';
 import 'package:weblibre/core/maintenance/backup_archive_name.dart';
 import 'package:weblibre/core/maintenance/maintenance_outcome.dart';
+import 'package:weblibre/core/maintenance/webdav_archive_target.dart';
 import 'package:weblibre/core/routing/routes.dart';
 import 'package:weblibre/domain/entities/profile.dart';
 import 'package:weblibre/features/user/domain/entities/restart_cost.dart';
@@ -119,12 +120,23 @@ class ProfileRestoreScreen extends HookConsumerWidget {
     // identities: `validateProfileName` checks only that one is present and
     // well-formed, so two users can share one.
     final archive = useFuture(
-      useMemoized(
-        () => SafUtil()
-            .documentFileFromUri(backupFileUri.toString(), false)
-            .then((file) => BackupArchiveName.tryParse(file?.name ?? '')),
-        [backupFileUri],
-      ),
+      useMemoized(() async {
+        // A WebDAV archive has no SAF document to ask. Its own URL names the
+        // file, and that is the name it was published under — the same shape a
+        // picked one has, so the profile name can still be seeded from it.
+        if (isWebDavTarget(backupFileUri)) {
+          final segments = backupFileUri.pathSegments;
+          final named = segments.isEmpty
+              ? ''
+              : Uri.decodeComponent(segments.last);
+          return BackupArchiveName.tryParse(named);
+        }
+        final file = await SafUtil().documentFileFromUri(
+          backupFileUri.toString(),
+          false,
+        );
+        return BackupArchiveName.tryParse(file?.name ?? '');
+      }, [backupFileUri]),
     ).data;
 
     // The archive names the profile it was taken from, and that name is on the

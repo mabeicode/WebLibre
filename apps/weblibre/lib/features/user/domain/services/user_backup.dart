@@ -32,9 +32,11 @@ import 'package:weblibre/core/maintenance/maintenance_outcome.dart';
 import 'package:weblibre/core/maintenance/plaintext_cleanup.dart';
 import 'package:weblibre/core/maintenance/push_transport_scrub.dart';
 import 'package:weblibre/core/maintenance/saf_archive_target.dart';
+import 'package:weblibre/core/maintenance/webdav_archive_target.dart';
 import 'package:weblibre/core/startup/models/startup_config.dart';
 import 'package:weblibre/core/startup/startup_config_store.dart';
 import 'package:weblibre/core/uuid.dart';
+import 'package:weblibre/core/webdav/webdav_config.dart';
 import 'package:weblibre/domain/entities/profile.dart';
 import 'package:weblibre/features/user/data/models/auth_settings.dart';
 import 'package:weblibre/features/user/domain/providers/backup_directory.dart';
@@ -67,6 +69,19 @@ class UserBackupService extends _$UserBackupService {
     return uri;
   }
 
+  /// Where the next backup goes: the WebDAV collection when one is configured
+  /// and switched on, and the picked folder otherwise.
+  ///
+  /// The server wins over the folder rather than joining it. One destination is
+  /// what the rest of this path assumes — a single `.partial`-then-rename
+  /// publication, a single target in the task record — and a backup that went
+  /// to both would have to report two outcomes.
+  Future<Uri> _resolveTargetUri() async {
+    final webDav = await WebDavConfigStore().loadEnabled();
+    if (webDav != null) return webDav.directoryUri;
+    return _requireBackupDirectoryUri();
+  }
+
   Future<List<SafDocumentFile>> getBackupList(Uri dirUri) async {
     final files = await _safUtil.list(dirUri.toString());
     return files
@@ -89,7 +104,7 @@ class UserBackupService extends _$UserBackupService {
     Profile profile, {
     required bool integrityCheck,
   }) async {
-    final dirUri = _requireBackupDirectoryUri();
+    final targetUri = await _resolveTargetUri();
 
     final task = MaintenanceTask.create(
       id: uuid.v4(),
@@ -97,7 +112,7 @@ class UserBackupService extends _$UserBackupService {
       profileId: profile.uuidValue.uuid,
       profileName: profile.name,
       createdAt: DateTime.now().toUtc(),
-      targetTreeUri: dirUri.toString(),
+      targetTreeUri: targetUri.toString(),
       integrityCheck: integrityCheck,
     );
 
@@ -138,7 +153,7 @@ class UserBackupService extends _$UserBackupService {
     );
 
     try {
-      final newProfile = await withArchiveFromSaf(
+      final newProfile = await withArchiveFrom(
         sourceUri: backupFileUri,
         local: tempFile,
         use: (archive) async {

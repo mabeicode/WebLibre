@@ -22,7 +22,9 @@ import 'package:flutter_material_design_icons/flutter_material_design_icons.dart
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:weblibre/core/maintenance/saf_archive_target.dart';
+import 'package:weblibre/core/maintenance/webdav_archive_target.dart';
 import 'package:weblibre/core/routing/routes.dart';
+import 'package:weblibre/core/webdav/webdav_config.dart';
 import 'package:weblibre/domain/entities/profile.dart';
 import 'package:weblibre/features/user/domain/entities/restart_cost.dart';
 import 'package:weblibre/features/user/domain/presentation/dialogs/profile_maintenance_dialogs.dart';
@@ -34,6 +36,7 @@ import 'package:weblibre/features/user/domain/services/user_backup.dart';
 import 'package:weblibre/l10n/generated/app_localizations.dart';
 import 'package:weblibre/presentation/utils/maintenance_outcome_l10n.dart';
 import 'package:weblibre/presentation/widgets/button_spinner.dart';
+import 'package:weblibre/presentation/widgets/obscurable_text_field.dart';
 import 'package:weblibre/utils/exit_app.dart';
 import 'package:weblibre/utils/saf_tree_uri.dart';
 import 'package:weblibre/utils/ui_helper.dart';
@@ -105,6 +108,16 @@ class ProfileBackupScreen extends HookConsumerWidget {
     final shownFolderName = backupDirectory == null
         ? null
         : folderName ?? describeSafTreeUri(backupDirectory.toString());
+
+    /// Bumped whenever the WebDAV settings change, so the row below reads the
+    /// store again instead of showing what was there when the screen opened.
+    final webDavRevision = useState(0);
+    final webDav = useFuture(
+      useMemoized(
+        () => WebDavConfigStore().load(),
+        [webDavRevision.value],
+      ),
+    );
 
     /// Runs [flow] unless another one is still running.
     Future<void> exclusively(Future<void> Function() flow) async {
@@ -367,6 +380,40 @@ class ProfileBackupScreen extends HookConsumerWidget {
                   await chooseAndCheck(previousRefused: folderRefused.value);
                 }),
               ),
+              // The folder above is the SAF route; this is the one that works
+              // where SAF does not. Not a second destination: with this on, the
+              // backup goes to the server and nowhere else.
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                enabled: !disableInteraction,
+                leading: Icon(
+                  webDav.data?.enabled == true
+                      ? MdiIcons.cloudUploadOutline
+                      : MdiIcons.cloudOutline,
+                ),
+                title: Text(webDavRowTitle(context)),
+                subtitle: Text(webDavRowSubtitle(context, webDav.data)),
+                trailing: webDav.data == null
+                    ? const Icon(MdiIcons.chevronRight)
+                    : Switch(
+                        value: webDav.data!.enabled,
+                        onChanged: disableInteraction
+                            ? null
+                            : (value) async {
+                                await WebDavConfigStore().setEnabled(
+                                  enabled: value,
+                                );
+                                if (context.mounted) webDavRevision.value++;
+                              },
+                      ),
+                onTap: () => exclusively(() async {
+                  final saved = await showWebDavSettingsDialog(
+                    context,
+                    initial: webDav.data,
+                  );
+                  if (saved && context.mounted) webDavRevision.value++;
+                }),
+              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: integrityVerification.value,
@@ -454,4 +501,198 @@ Future<bool> _queueAndRestart(
 
   await exitApp(ref.container, restart: true);
   return true;
+}
+
+bool _speaksChinese(BuildContext context) =>
+    Localizations.localeOf(context).languageCode == 'zh';
+
+/// The row's title.
+///
+/// Written into the screen rather than into the ARB set: the localizations are
+/// generated files checked into the tree, and a key added here would need
+/// `flutter gen-l10n` to exist again in the file the app reads. One row's worth
+/// of text does not justify a generated-code round trip.
+String webDavRowTitle(BuildContext context) =>
+    _speaksChinese(context) ? 'WebDAV 备份' : 'WebDAV backup';
+
+String webDavRowSubtitle(BuildContext context, WebDavConfig? config) {
+  final zh = _speaksChinese(context);
+  if (config == null) {
+    return zh
+        ? '未配置：点此填写服务器地址与帐号'
+        : 'Not set up: tap to add a server and an account';
+  }
+  final host = config.hostLabel;
+  if (config.enabled) {
+    return zh ? '$host · 备份上传到这里' : '$host · backups are uploaded here';
+  }
+  return zh
+      ? '$host · 已关闭，备份仍写入上面选定的文件夹'
+      : '$host · off, backups still go to the folder above';
+}
+
+String webDavVerdictText(BuildContext context, SafFolderVerdict verdict) {
+  final zh = _speaksChinese(context);
+  switch (verdict) {
+    case SafFolderVerdict.writable:
+      return zh ? '连接正常，服务器接受写入' : 'Reachable, and it takes writes';
+    case SafFolderVerdict.lost:
+      return zh
+          ? '服务器拒绝访问：检查账密、路径与权限'
+          : 'Refused: check the account, password, path and rights';
+    case SafFolderVerdict.full:
+      return zh ? '服务器空间已满' : 'The server is out of space';
+    case SafFolderVerdict.unresponsive:
+      return zh ? '服务器没有响应' : 'The server did not answer';
+    case SafFolderVerdict.unknown:
+      return zh
+          ? '无法确认：详见日志'
+          : 'Could not confirm: see the log';
+  }
+}
+
+/// Asks for the server, the account and the password, and stores them.
+///
+/// Returns whether anything was stored, so the row above can re-read it. A
+/// connection test writes first and probes after: the probe reads the stored
+/// config exactly as the maintenance process will, so a test that passes is a
+/// test of the path a backup takes.
+Future<bool> showWebDavSettingsDialog(
+  BuildContext context, {
+  WebDavConfig? initial,
+}) async {
+  final url = TextEditingController(text: initial?.baseUrl ?? '');
+  final user = TextEditingController(text: initial?.username ?? '');
+  final password = TextEditingController(text: initial?.password ?? '');
+  final zh = _speaksChinese(context);
+  var working = false;
+  String? status;
+
+  try {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setState) {
+          String invalidUrl() => zh
+              ? '服务器地址必须是完整的 https:// 链接'
+              : 'The address must be a complete https:// URL';
+
+          Future<void> test() async {
+            final value = url.text.trim();
+            if (WebDavConfig.validateBaseUrl(value) != null) {
+              setState(() => status = invalidUrl());
+              return;
+            }
+            setState(() {
+              working = true;
+              status = null;
+            });
+            final config = WebDavConfig(
+              baseUrl: value,
+              username: user.text.trim(),
+              password: password.text,
+              enabled: initial?.enabled ?? true,
+            );
+            await WebDavConfigStore().save(config);
+            try {
+              final check = await probeWebDavTarget(config.directoryUri);
+              if (!dialogContext.mounted) return;
+              setState(() {
+                status = webDavVerdictText(dialogContext, check.verdict);
+                working = false;
+              });
+            } catch (error) {
+              if (!dialogContext.mounted) return;
+              setState(() {
+                status = error.toString();
+                working = false;
+              });
+            }
+          }
+
+          Future<void> save() async {
+            final value = url.text.trim();
+            if (WebDavConfig.validateBaseUrl(value) != null) {
+              setState(() => status = invalidUrl());
+              return;
+            }
+            setState(() => working = true);
+            await WebDavConfigStore().save(
+              WebDavConfig(
+                baseUrl: value,
+                username: user.text.trim(),
+                password: password.text,
+                enabled: initial?.enabled ?? true,
+              ),
+            );
+            if (dialogContext.mounted) Navigator.of(dialogContext).pop(true);
+          }
+
+          return AlertDialog(
+            title: Text(webDavRowTitle(dialogContext)),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: url,
+                    enabled: !working,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: zh ? '集合地址' : 'Collection URL',
+                      helperText: zh
+                          ? '例如 https://dav.example.com/mweb/'
+                          : 'e.g. https://dav.example.com/mweb/',
+                    ),
+                  ),
+                  TextField(
+                    controller: user,
+                    enabled: !working,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: zh ? '用户名' : 'Username',
+                    ),
+                  ),
+                  ObscurableTextField(
+                    controller: password,
+                    enabled: !working,
+                    decoration: InputDecoration(
+                      labelText: zh ? '密码或应用专用密码' : 'Password or app password',
+                    ),
+                  ),
+                  if (status != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(status!, textAlign: TextAlign.start),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: working
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(false),
+                child: Text(zh ? '取消' : 'Cancel'),
+              ),
+              TextButton(
+                onPressed: working ? null : () => test(),
+                child: Text(zh ? '测试连接' : 'Test'),
+              ),
+              FilledButton(
+                onPressed: working ? null : () => save(),
+                child: Text(zh ? '保存' : 'Save'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    return saved ?? false;
+  } finally {
+    url.dispose();
+    user.dispose();
+    password.dispose();
+  }
 }
