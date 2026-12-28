@@ -1,0 +1,216 @@
+name: Build MWeb arm64 (manual)
+
+# 由上游 FaFre/WebLibre .github/workflows/build.yml 派生（基线快照见
+# app/weblibre/docs/reference/build-upstream.yml）。fork delta：
+# - 仅 workflow_dispatch，去掉 tag/push 触发与 verify/publish/play 全部 job；
+# - 只构建 fdroidStable × arm64-v8a 单 APK（--split-per-abi 单 ABI）；
+# - 直接用本仓 release keystore 在 Gradle 内签名（上游是临时 key + 独立 sign job）；
+# - 版本号由入参 build_number 改写 pubspec build 号，versionCode = N*10+3；
+# - 产物硬 gate（包名/label/ABI/versionCode/证书指纹/变体隔离），不发 Release。
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "pubspec build number（arm64 versionCode = N*10+3）"
+        required: true
+        type: string
+        default: "48"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mweb-arm64
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build fdroidStable arm64
+    runs-on: ubuntu-24.04
+    env:
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      EXPECTED_CERT_SHA256: "3f4250cc3a4e064e7bcc48442b68e9359fb09ad97dc873e1bf53682ce1921f41"
+    steps:
+      - name: Free disk space
+        run: |
+          set -euo pipefail
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Validate and set build number
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "build_number 必须是整数: $BUILD_NUMBER" >&2; exit 1; }
+          sed -i -E "s/^(version: [0-9A-Za-z.+-]+\+)[0-9]+$/\1${BUILD_NUMBER}/" apps/weblibre/pubspec.yaml
+          grep '^version:' apps/weblibre/pubspec.yaml
+          echo "EXPECTED_VERSION_CODE=$((BUILD_NUMBER * 10 + 3))" >> "$GITHUB_ENV"
+          VNAME="$(sed -nE 's/^version: ([0-9A-Za-z.+-]+)\+[0-9]+$/\1/p' apps/weblibre/pubspec.yaml)"
+          test -n "$VNAME"
+          echo "VERSION_NAME=$VNAME" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - name: Install Android NDK
+        run: |
+          set -euo pipefail
+          ANDROID_NDK_VERSION="$(
+            sed -n 's/^weblibre\.ndkVersion[[:space:]]*=[[:space:]]*//p' \
+              apps/weblibre/android/gradle.properties
+          )"
+          test -n "$ANDROID_NDK_VERSION"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ANDROID_NDK_VERSION"
+          test -f "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/source.properties"
+          {
+            echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+            echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+            echo "NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "26.15.0"
+          package-manager-cache: false
+
+      - name: Install release keystore and self-check
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64"
+          keystore="$RUNNER_TEMP/mweb.p12"
+          printf '%s' "$KEYSTORE_B64" | base64 -di > "$keystore"
+          # 30 秒内暴露密钥/口令/别名问题，而不是等 Gradle 跑完。
+          keytool -list -keystore "$keystore" -storepass "$KEY_PASSWORD" -alias "$KEY_ALIAS"
+          echo "KEY_PATH=$keystore" >> "$GITHUB_ENV"
+
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: false
+
+      - name: Setup Flutter dependencies
+        run: |
+          dart pub global activate melos 7.8.1
+          melos bootstrap
+
+      - name: Check localization template is up to date
+        run: python3 scripts/merge_l10n_arb.py --check
+
+      - name: Update external assets
+        run: melos run update-assets --no-select
+
+      - name: Build components
+        run: melos run build-components --no-select
+
+      - name: Checkout native runtime sources
+        run: |
+          set -euo pipefail
+          source native/go_mobile_runtime/pins.env
+
+          git clone https://github.com/SagerNet/sing-box.git "$RUNNER_TEMP/sing-box"
+          git -C "$RUNNER_TEMP/sing-box" checkout "$SING_BOX_TAG"
+          test "$(git -C "$RUNNER_TEMP/sing-box" rev-parse HEAD)" = "$SING_BOX_COMMIT"
+
+          git clone https://github.com/tladesignz/IPtProxy.git "$RUNNER_TEMP/IPtProxy"
+          git -C "$RUNNER_TEMP/IPtProxy" checkout "$IPTPROXY_TAG"
+          test "$(git -C "$RUNNER_TEMP/IPtProxy" rev-parse HEAD)" = "$IPTPROXY_COMMIT"
+          git -C "$RUNNER_TEMP/IPtProxy" submodule update --init dnstt
+
+      - name: Build native gomobile runtime
+        env:
+          SING_BOX_SOURCE: ${{ runner.temp }}/sing-box
+          IPTPROXY_SOURCE: ${{ runner.temp }}/IPtProxy
+        run: melos run build-go-runtime --no-select
+
+      - name: Build fdroidStable arm64 APK
+        working-directory: apps/weblibre
+        run: flutter build apk --release --flavor fdroidStable --target-platform android-arm64 --split-per-abi --no-tree-shake-icons
+
+      - name: Check F-Droid variant isolation
+        run: |
+          set -euo pipefail
+          apk="$(ls apps/weblibre/build/app/outputs/apk/fdroidStable/release/*.apk | head -1)"
+          dex="$RUNNER_TEMP/fdroid-dex"
+          mkdir -p "$dex" && unzip -q -o "$apk" 'classes*.dex' -d "$dex"
+          forbidden=(
+            'com.google.android.play.core.appupdate.'
+            'com.android.apksig.'
+            'eu.weblibre.gecko.update.SessionInstaller'
+            'eu.weblibre.gecko.update.ApkInspector'
+            'eu.weblibre.gecko.update.PlayUpdateClient'
+          )
+          bash scripts/release/check_variant_isolation.sh fdroidStable "${forbidden[@]}"
+          for name in "${forbidden[@]}"; do
+            descriptor="L${name//.//}"
+            if grep -a -q -F -e "$descriptor" "$dex"/classes*.dex; then
+              echo "fdroidStable contains $name" >&2
+              exit 1
+            fi
+          done
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
+          manifest="$("$aapt2" dump xmltree "$apk" --file AndroidManifest.xml)"
+          if grep -q -F -e 'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION' -e 'eu.weblibre.gecko.update.InstallStatusReceiver' <<<"$manifest"; then
+            echo "fdroidStable declares the updater's permission or receiver" >&2
+            exit 1
+          fi
+
+      - name: Hard gate (package / label / ABI / versionCode / signer)
+        run: |
+          set -euo pipefail
+          apk="$(ls apps/weblibre/build/app/outputs/apk/fdroidStable/release/*.apk | head -1)"
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          aapt2="$bt/aapt2"
+
+          "$aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          cat "$RUNNER_TEMP/badging.txt" | head -5
+
+          grep -q "package: name='cn.mabey.mweb'" "$RUNNER_TEMP/badging.txt" \
+            || { echo "包名不是 cn.mabey.mweb" >&2; exit 1; }
+          grep -q "versionCode='$EXPECTED_VERSION_CODE'" "$RUNNER_TEMP/badging.txt" \
+            || { echo "versionCode 不是 $EXPECTED_VERSION_CODE" >&2; exit 1; }
+          grep -q "application-label:'MWeb'" "$RUNNER_TEMP/badging.txt" \
+            || { echo "桌面名不是 MWeb" >&2; exit 1; }
+          grep -q "native-code: 'arm64-v8a'" "$RUNNER_TEMP/badging.txt" \
+            || { echo "native-code 不是仅 arm64-v8a" >&2; exit 1; }
+
+          # APK 内不得出现第二个 ABI 目录。
+          if unzip -l "$apk" | grep -oE 'lib/[^/]+/' | sort -u | grep -v '^lib/arm64-v8a/$'; then
+            echo "存在非 arm64-v8a 的 lib 目录" >&2; exit 1
+          fi
+
+          "$bt/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          grep -qi "SHA-256 digest: $EXPECTED_CERT_SHA256" "$RUNNER_TEMP/certs.txt" \
+            || { echo "签名证书指纹与 mweb release key 不符" >&2; exit 1; }
+
+          mkdir -p "$RUNNER_TEMP/dist"
+          out="$RUNNER_TEMP/dist/MWeb-${VERSION_NAME}-arm64-v8a.apk"
+          cp "$apk" "$out"
+          (cd "$RUNNER_TEMP/dist" && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
+          ls -l "$RUNNER_TEMP/dist"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mweb-arm64-apk
+          path: ${{ runner.temp }}/dist/*
+          retention-days: 30
+          if-no-files-found: error

@@ -39,7 +39,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "eu.weblibre.gecko"
+        applicationId = "cn.mabey.mweb"
         // https://api.flutter.dev/flutter/widgets/AndroidView-class.html
         minSdkVersion = 26
         targetSdk = 37
@@ -96,13 +96,13 @@ android {
 
         stable {
             dimension "track"
-            manifestPlaceholders = [appName: "WebLibre", enableImpeller: "false"]
+            manifestPlaceholders = [appName: "MWeb", enableImpeller: "false"]
             buildConfigField "String", "TRACK", '"stable"'
             buildConfigField "String", "RENDERER", '"skia"'
         }
         stableImpeller {
             dimension "track"
-            manifestPlaceholders = [appName: "WebLibre (Impeller)", enableImpeller: "true"]
+            manifestPlaceholders = [appName: "MWeb (Impeller)", enableImpeller: "true"]
             buildConfigField "String", "TRACK", '"stable"'
             buildConfigField "String", "RENDERER", '"impeller"'
         }
@@ -110,7 +110,7 @@ android {
             dimension "track"
             applicationIdSuffix ".alpha"
             versionNameSuffix "-alpha"
-            manifestPlaceholders = [appName: "WebLibre Alpha", enableImpeller: "true"]
+            manifestPlaceholders = [appName: "MWeb Alpha", enableImpeller: "true"]
             buildConfigField "String", "TRACK", '"alpha"'
             buildConfigField "String", "RENDERER", '"skia"'
         }
@@ -118,7 +118,7 @@ android {
             dimension "track"
             applicationIdSuffix ".alpha"
             versionNameSuffix "-alpha"
-            manifestPlaceholders = [appName: "WebLibre Alpha (Impeller)", enableImpeller: "true"]
+            manifestPlaceholders = [appName: "MWeb Alpha (Impeller)", enableImpeller: "true"]
             buildConfigField "String", "TRACK", '"alpha"'
             buildConfigField "String", "RENDERER", '"impeller"'
         }
