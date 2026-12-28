@@ -149,6 +149,21 @@ jobs:
           IPTPROXY_SOURCE: ${{ runner.temp }}/IPtProxy
         run: melos run build-go-runtime --no-select
 
+      - name: Gate (no WebLibre account, no Firefox Sync entry)
+        run: |
+          set -euo pipefail
+          settings=apps/weblibre/lib/features/settings/presentation/screens/settings.dart
+          onboarding=apps/weblibre/lib/features/onboarding/presentation/pages/your_setup.dart
+          dispatcher=apps/weblibre/lib/features/browser_actions/domain/services/browser_action_dispatcher.dart
+          ! grep -q 'AccountSettingsRoute().push' "$settings" \
+            || { echo "设置页仍有账号入口" >&2; exit 1; }
+          ! grep -q 'SyncSettingsRoute().push' "$settings" \
+            || { echo "设置页仍有同步入口" >&2; exit 1; }
+          ! grep -q 'SyncSettingsRoute()' "$dispatcher" \
+            || { echo "浏览器动作仍能打开同步页" >&2; exit 1; }
+          ! grep -q 'SetupGoal.values' "$onboarding" \
+            || { echo "引导页仍遍历全部目标" >&2; exit 1; }
+
       - name: Build fdroidStable arm64 APK
         working-directory: apps/weblibre
         run: flutter build apk --release --flavor fdroidStable --target-platform android-arm64 --split-per-abi --no-tree-shake-icons

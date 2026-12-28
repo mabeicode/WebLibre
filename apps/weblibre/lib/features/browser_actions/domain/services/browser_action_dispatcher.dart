@@ -680,7 +680,10 @@ class BrowserActionDispatcher extends _$BrowserActionDispatcher {
       case BrowserAction.showTor:
         await _pushLocation(const TorProxyRoute().location);
       case BrowserAction.showSyncSettings:
-        await _pushLocation(SyncSettingsRoute().location);
+        // This build has no Firefox Sync entry, so the action is a no-op. The
+        // enum value and its policy row stay: gesture and menu tables key on
+        // them, and dropping them would force a preference migration.
+        break;
       case BrowserAction.showContentBlockerLists:
         await _pushLocation(UBlockFilterListsRoute().location);
       case BrowserAction.showErrorLogs:

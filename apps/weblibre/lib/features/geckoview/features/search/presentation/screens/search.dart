@@ -1445,7 +1445,6 @@ class _WebSearchOptionsRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: const Row(
             children: [
-              WebSearchStatusChip(),
               RouteThroughTorToggle(),
               SizedBox(width: 8),
               SearchModeSelector(),

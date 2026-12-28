@@ -99,7 +99,9 @@ Future<void> _openGoalSetups(
           ),
         );
       case SetupGoal.syncDevices:
-        await SyncSettingsRoute().push<void>(context);
+        // Not offered in this build (see SetupGoal.offered); a case can still
+        // arrive from a goal queued by an older build.
+        break;
       case SetupGoal.setUpConnections:
         // The connection list: Tor and the VPNs and proxies, set up and
         // started there. Opening it starts nothing.

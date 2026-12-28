@@ -323,21 +323,6 @@ _CategoryGroups _buildCategories(
       onTap: (context) => ExtensionsSettingsRoute().push(context),
     ),
     _SettingsCategoryDefinition(
-      title: l10n.settings_categoryAccountTitle,
-      subtitle: l10n.settings_categoryAccountSubtitle,
-      icon: Icons.account_circle_outlined,
-      keywords: settingsKeywords(l10n.settings_categoryAccountKeywords),
-      onTap: (context) => AccountSettingsRoute().push(context),
-    ),
-    _SettingsCategoryDefinition(
-      title: l10n.settings_categorySyncTitle,
-      subtitle: l10n.settings_categorySyncSubtitle,
-      icon: Icons.sync,
-      keywords: settingsKeywords(l10n.settings_categorySyncKeywords),
-      sections: syncSettingsSearchSections(context),
-      onTap: (context) => SyncSettingsRoute().push(context),
-    ),
-    _SettingsCategoryDefinition(
       title: l10n.settings_categoryAdvancedTitle,
       subtitle: l10n.settings_categoryAdvancedSubtitle,
       icon: Icons.developer_mode,

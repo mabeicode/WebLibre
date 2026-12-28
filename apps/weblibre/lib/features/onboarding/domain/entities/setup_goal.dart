@@ -67,4 +67,13 @@ enum SetupGoal {
   /// switch is offered by the goal alone, under the goal's name. A goal that
   /// also opens a setup or turns AI on means more than showing them.
   bool get onlyShowsSwitches => !opensAfterCommit && !turnsOnLocalAi;
+
+  /// The goals this build offers.
+  ///
+  /// [syncDevices] opens Firefox Sync sign-in, which this build does not have,
+  /// so offering it would promise a screen that is no longer reachable. The
+  /// enum value itself stays: gesture, policy and preference tables key on it.
+  static List<SetupGoal> get offered => values
+      .where((goal) => goal != SetupGoal.syncDevices)
+      .toList(growable: false);
 }

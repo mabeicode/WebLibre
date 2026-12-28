@@ -81,7 +81,7 @@ class YourSetupPage extends ConsumerWidget {
     // goal's name, so it is not listed again. Connections and on-device AI
     // are: their goals ask for a setup or for AI itself, not to be shown.
     final coveredByGoal = {
-      for (final goal in SetupGoal.values)
+      for (final goal in SetupGoal.offered)
         if (goal.onlyShowsSwitches) ...goal.switches,
     };
     final hidden = [
@@ -187,7 +187,7 @@ class YourSetupPage extends ConsumerWidget {
               children: [
                 // A goal and its notice are one entry of the card, with no
                 // divider between them.
-                for (final goal in SetupGoal.values)
+                for (final goal in SetupGoal.offered)
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
