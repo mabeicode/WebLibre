@@ -62,10 +62,15 @@ const _propFindHeaders = {
 
 /// One WebDAV reply, already read.
 class _Reply {
-  const _Reply(this.statusCode, this.body);
+  const _Reply(this.statusCode, this.body, [this.headers = const {}]);
 
   final int statusCode;
   final String body;
+
+  /// Kept for `HEAD`, where the answer to "is it there, and how big" is in the
+  /// headers alone: some collections serve `PROPFIND` on a collection but not
+  /// on the file inside it.
+  final Map<String, String> headers;
 
   bool get isSuccess => statusCode >= 200 && statusCode < 300;
 }
@@ -171,7 +176,7 @@ Future<_Reply> _send(
 
   final response = await pending.timeout(timeout);
   final text = await response.stream.bytesToString();
-  return _Reply(response.statusCode, text);
+  return _Reply(response.statusCode, text, response.headers);
 }
 
 String? _xmlTag(String xml, String tag) {
@@ -401,12 +406,15 @@ Future<BackupFolderCheck> probeWebDavTarget(
 ///
 /// Both halves of that are courtesies rather than conditions. A collection that
 /// refuses the staged name, or answers `MOVE` with anything but a success, gets
-/// the archive written straight under its final name; a server that takes a
-/// 4 KiB probe and then refuses the real upload for a reason of its own policy
-/// is exactly what this has to survive. What it reports when it cannot has to
-/// name the stage and the server's answer: "could not write" alone leaves the
-/// next reader guessing between a refused body, a refused rename and a
-/// collection that moved.
+/// the archive written straight under its final name.
+///
+/// The read-back is what decides, and it is deliberately not a single request:
+/// a server that answers `PUT` with 201 and then hides the file — an indexer
+/// behind a queue, a read path that is not the write path — would otherwise be
+/// reported as a failed backup that in fact landed. Three looks with a pause,
+/// then `HEAD`, then a `Depth: 1` listing of the collection by name. What the
+/// failure carries is the trail: every request, its status, and what the
+/// collection actually holds.
 Future<Uri> publishArchiveToWebDav({
   required File archive,
   required Uri target,
@@ -437,6 +445,13 @@ Future<Uri> publishArchiveToWebDav({
 
   const binary = {'Content-Type': 'application/octet-stream'};
 
+  // Every request made on the way, in order, with the status that came back.
+  // A banner that says only "could not write" is what made the first round of
+  // this take two days; this is the part that replaces the log.
+  final trail = <String>[];
+
+  String stamp(String step, int status) => '$step $status';
+
   String answer(_Reply reply) {
     final body = reply.body.trim();
     final excerpt = body.isEmpty
@@ -445,11 +460,11 @@ Future<Uri> publishArchiveToWebDav({
     return 'HTTP ${reply.statusCode}$excerpt';
   }
 
-  // The URI is part of the sentence on purpose: whether the server minded the
-  // collection, the staged name or the file's own name is exactly what a person
-  // reading the banner can answer without a log.
+  // A local function, not a getter: getters cannot be declared in a body.
+  String history() => trail.isEmpty ? '' : ' [${trail.join(', ')}]';
+
   Never refused(String stage, Uri uri, _Reply reply) {
-    final text = '$stage ($uri): ${answer(reply)}';
+    final text = '$stage ($uri): ${answer(reply)}${history()}';
     logger.w('WebDAV refused the backup: $text');
     throw BackupWriteFailed(detail: text);
   }
@@ -478,28 +493,94 @@ Future<Uri> publishArchiveToWebDav({
       rethrow;
     } on TimeoutException {
       throw BackupWriteFailed(
-        detail: '$stage ($uri): the server stopped answering',
+        detail: '$stage ($uri): the server stopped answering${history()}',
       );
     } catch (error) {
       // `package:http` reports a connection the server closed mid-body as its
       // own `ClientException`, not an `IOException`, and a body that never went
       // out is still a publish that failed at a named stage.
-      throw BackupWriteFailed(detail: '$stage ($uri): $error');
+      throw BackupWriteFailed(detail: '$stage ($uri): $error${history()}');
     }
   }
 
   Future<void> discardStaged() async {
     try {
-      await _send(
+      final dropped = await _send(
         client,
         'DELETE',
         stagedUri,
         auth,
         timeout: webDavProbeTimeout,
       );
+      trail.add(stamp('DELETE ${stagedUri.pathSegments.last}', dropped.statusCode));
     } catch (error) {
       logger.w('Could not remove the half-written backup: $error');
     }
+  }
+
+  /// What the collection says it holds at [finalUri], or null when it says
+  /// nothing is there. `-1` is "there, but the size was not reported".
+  ///
+  /// The pause is not politeness: a collection that indexes writes behind a
+  /// queue (NAS gateways do) answers 404 to its own successful `PUT` for a
+  /// moment, and reporting that as a lost backup would be wrong twice over.
+  Future<int?> readBackStoredBytes() async {
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      if (attempt > 1) {
+        await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
+      }
+      final check = await send(
+        'PROPFIND',
+        finalUri,
+        headers: _propFindHeaders,
+        body: utf8.encode(_propFindBody),
+        stage: 'reading the backup back',
+      );
+      trail.add(stamp('PROPFIND #$attempt', check.statusCode));
+      if (check.isSuccess) {
+        return int.tryParse(_xmlTag(check.body, 'getcontentlength') ?? '') ?? -1;
+      }
+      if (check.statusCode != 404) return null;
+    }
+
+    final head = await send('HEAD', finalUri, stage: 'reading the backup back');
+    trail.add(stamp('HEAD', head.statusCode));
+    if (head.isSuccess) {
+      return int.tryParse(head.headers['content-length'] ?? '') ?? -1;
+    }
+    return null;
+  }
+
+  /// The names the collection shows, for a failure that has to explain itself.
+  Future<String> collectionContents() async {
+    final list = await send(
+      'PROPFIND',
+      collection,
+      headers: const {
+        'Depth': '1',
+        'Content-Type': 'application/xml; charset=utf-8',
+      },
+      body: utf8.encode(_propFindBody),
+      stage: 'listing the collection',
+    );
+    trail.add(stamp('PROPFIND collection', list.statusCode));
+    if (!list.isSuccess) return '(not listed)';
+
+    final names = <String>[];
+    for (final block in _multiStatusBlocks(list.body)) {
+      final href = _xmlTag(block, 'href');
+      if (href == null) continue;
+      String name;
+      try {
+        name = collection.resolve(href).pathSegments.last;
+      } catch (_) {
+        continue;
+      }
+      if (name.isEmpty) continue;
+      names.add(name);
+      if (names.length == 6) break;
+    }
+    return names.isEmpty ? '(empty)' : names.join(', ');
   }
 
   try {
@@ -513,6 +594,7 @@ Future<Uri> publishArchiveToWebDav({
       stage: 'writing the backup',
       timeout: webDavTransferTimeout,
     );
+    trail.add(stamp('PUT ${stagedUri.pathSegments.last}', staged.statusCode));
 
     if (staged.isSuccess) {
       final moved = await send(
@@ -521,6 +603,7 @@ Future<Uri> publishArchiveToWebDav({
         headers: {'Destination': finalUri.toString(), 'Overwrite': 'T'},
         stage: 'renaming the backup',
       );
+      trail.add(stamp('MOVE', moved.statusCode));
       if (moved.isSuccess) {
         placed = true;
       } else {
@@ -541,22 +624,22 @@ Future<Uri> publishArchiveToWebDav({
         stage: 'writing the backup under its final name',
         timeout: webDavTransferTimeout,
       );
+      trail.add(stamp('PUT ${finalUri.pathSegments.last}', direct.statusCode));
       if (!direct.isSuccess) refused('writing the backup', finalUri, direct);
       await discardStaged();
     }
 
     final expected = await archive.length();
-    final check = await send(
-      'PROPFIND',
-      finalUri,
-      headers: _propFindHeaders,
-      body: utf8.encode(_propFindBody),
-      stage: 'reading the backup back',
-    );
-    if (!check.isSuccess) refused('reading the backup back', finalUri, check);
-
-    final stored = int.tryParse(_xmlTag(check.body, 'getcontentlength') ?? '');
-    if (stored != null && stored != expected) {
+    final stored = await readBackStoredBytes();
+    if (stored == null) {
+      final names = await collectionContents();
+      throw BackupWriteFailed(
+        detail:
+            'reading the backup back ($finalUri): the collection does not '
+            'show it; it holds $names${history()}',
+      );
+    }
+    if (stored >= 0 && stored != expected) {
       logger.w('The collection holds $stored of $expected bytes');
       // A file that would fail its own unpack is worse than no file: it looks
       // like a backup and is not one.
@@ -571,9 +654,10 @@ Future<Uri> publishArchiveToWebDav({
       } catch (error) {
         logger.w('Could not remove the incomplete backup: $error');
       }
-      throw const BackupWriteFailed(
+      throw BackupWriteFailed(
         fault: TreePublicationFault.truncated,
-        detail: 'The collection did not keep every byte',
+        detail:
+            'The collection holds $stored of $expected bytes${history()}',
       );
     }
 

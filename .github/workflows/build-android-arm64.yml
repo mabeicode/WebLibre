@@ -188,6 +188,10 @@ jobs:
             || { echo "上传没有退到最终名" >&2; exit 1; }
           grep -q 'BackupWriteFailed(detail: text)' "$webdav" \
             || { echo "失败没有带上服务端答复" >&2; exit 1; }
+          grep -q 'readBackStoredBytes' "$webdav" \
+            || { echo "读回只有一次 PROPFIND" >&2; exit 1; }
+          grep -q 'collectionContents' "$webdav" \
+            || { echo "失败没有列出集合内容" >&2; exit 1; }
           ! grep -q "'http://" "$webdav" "$config" \
             || { echo "WebDAV 层出现明文 http 字面量" >&2; exit 1; }
 
