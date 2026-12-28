@@ -82,6 +82,59 @@ abstract final class BackupExclusions {
       reason: 'Gecko cache, regenerated on first run',
       recreatedOnRestore: true,
     ),
+    // Siteless bulk, added after a profile holding a handful of bookmarks and
+    // visits still archived 21 MB. None of it is what a backup is for: every
+    // entry is either rebuilt by the browser on the next run or refetched by the
+    // sites that want it, and together they were the whole of the archive's
+    // size. What a restore must keep — bookmarks, history, passwords, cookies,
+    // settings, add-ons — lives in `places.sqlite`, `logins.json`, `cookies`,
+    // `prefs.js` and `extensions/`, none of which is listed here.
+    BackupExclusion(
+      path: 'favicons.sqlite',
+      reason: 'Site icons, refetched as pages are opened',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
+      path: 'favicons.sqlite-wal',
+      reason: 'Write-ahead log of the excluded icon store',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
+      path: 'favicons.sqlite-shm',
+      reason: 'Shared-memory file of the excluded icon store',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
+      path: 'storage',
+      reason: 'Per-origin localStorage and IndexedDB, refilled by the sites '
+          'that need them (a site that keeps its login here asks for it again)',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
+      path: 'sessionstore-backups',
+      reason: 'Session restore snapshots, rewritten by the next run',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
+      path: 'startupCache',
+      reason: 'Compiled startup scripts, regenerated on first run',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
+      path: 'shader-cache',
+      reason: 'Compiled shaders, rebuilt by the graphics driver',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
+      path: 'datareporting',
+      reason: 'Local telemetry state, belongs to the profile that produced it',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
+      path: 'crashes',
+      reason: 'Crash reports of the source profile, worthless to a restored one',
+      recreatedOnRestore: true,
+    ),
     BackupExclusion(
       path: 'databases/quotes.db',
       reason: 'Read-only asset database, reseeded from the bundled asset',

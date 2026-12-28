@@ -198,6 +198,16 @@ jobs:
             || { echo "读回没有落到任意 URI 的实现" >&2; exit 1; }
           grep -q 'followRedirects = false' "$webdav" \
             || { echo "重定向仍然会吃掉方法" >&2; exit 1; }
+          saf_writer=packages/flutter_mozilla_components/android/src/main/kotlin/eu/weblibre/flutter_mozilla_components/maintenance/SafTreeWriter.kt
+          manifest=apps/weblibre/lib/core/maintenance/backup_manifest.dart
+          test -f "$saf_writer" || { echo "缺少 SAF 写入层" >&2; exit 1; }
+          test -f "$manifest" || { echo "缺少备份排除表" >&2; exit 1; }
+          grep -q 'copyToFinalName' "$saf_writer" \
+            || { echo "改名被拒时没有退到复制" >&2; exit 1; }
+          grep -q 'favicons.sqlite' "$manifest" \
+            || { echo "精简备份没有排除图标库" >&2; exit 1; }
+          grep -q "path: 'storage'" "$manifest" \
+            || { echo "精简备份没有排除站点存储" >&2; exit 1; }
           ! grep -q "'http://" "$webdav" "$config" \
             || { echo "WebDAV 层出现明文 http 字面量" >&2; exit 1; }
 

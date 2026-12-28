@@ -194,15 +194,38 @@ internal class SafTreeWriter(
                 )
             }
 
+            // Renamed, not copied, because the rename is the commit: the final
+            // name appears with every byte already behind it. A provider whose
+            // rename is refused must not fail the backup, though — the staged
+            // bytes are complete and checked by now, and the user asked for a
+            // file, not for a particular way of naming it. Android's own
+            // external storage provider, reached through a HarmonyOS container,
+            // answered a whole 21 MB archive with
+            // `FileNotFoundException("Failed to rename to /storage/emulated/0/…")`
+            // while creating and writing files in the same folder worked. So a
+            // refused rename falls back to copying the staged bytes to the final
+            // name, and that copy is checked the same way the staged write was.
+            //
             // Null only below API 26, where the provider's exception is logged
-            // instead of thrown.
-            val published = DocumentsContract.renameDocument(resolver, staging, fileName)
-                ?: throw IOException("The provider did not rename $staging")
+            // instead of thrown; a null is a refusal like any other.
+            val published = try {
+                DocumentsContract.renameDocument(resolver, staging, fileName)
+            } catch (error: Exception) {
+                Log.w(TAG, "The provider did not rename $staging to $fileName", error)
+                null
+            }
+
+            val committed = published
+                ?: copyToFinalName(staging, folder, fileName, mimeType).also {
+                    // Two copies of the archive must not stay in the folder: the
+                    // staged one has done its job once the final one is checked.
+                    delete(staging, "staging copy")
+                }
 
             return TreePublication(
                 outcome = BackupTreeProbeOutcome.WRITABLE,
-                uri = published.toString(),
-                name = displayNameOf(published) ?: fileName,
+                uri = committed.toString(),
+                name = displayNameOf(committed) ?: fileName,
             )
         } catch (error: Exception) {
             delete(staging, "incomplete file")
@@ -219,6 +242,56 @@ internal class SafTreeWriter(
                 }
                 else -> failedPublication(error, treeUri)
             }
+        }
+    }
+
+    /**
+     * Copies the checked staged file to [fileName] in [folder] and returns the
+     * document the final name ended up on.
+     *
+     * The fallback for a provider that refuses to rename. The staged copy is the
+     * source, not the app's own file, because it is the copy whose size the
+     * provider itself confirmed: re-reading the archive would repeat work the
+     * write already did, and a provider that just showed it can hold the bytes
+     * is the one being asked to hold them a second time.
+     *
+     * The final name must keep meaning "a whole archive", so a copy that fails
+     * or arrives short removes the document it created. A provider that cannot
+     * even create it throws, and the staged file is removed by the caller's
+     * failure path as before.
+     */
+    private fun copyToFinalName(
+        staging: Uri,
+        folder: Located.Found,
+        fileName: String,
+        mimeType: String,
+    ): Uri {
+        val expected = sizeOf(staging)
+        Log.i(TAG, "Copying the staged file to $fileName instead of renaming it")
+
+        val published = DocumentsContract.createDocument(resolver, folder.uri, mimeType, fileName)
+            ?: throw IOException("The provider created no document for $fileName")
+
+        try {
+            val copied = write(published, requiredBytes = expected) { out ->
+                val input = resolver.openInputStream(staging)
+                    ?: throw FileNotFoundException("The provider returned no stream for $staging")
+                input.use { copy(it, out) }
+            }
+
+            val held = sizeOf(published)
+            if ((expected != null && copied != expected) || (held != null && held != copied)) {
+                throw IOException(
+                    "Copied $copied of ${expected ?: "an unknown number of"} bytes to " +
+                        "$fileName, and the destination holds " +
+                        (held?.toString() ?: "an unknown number")
+                )
+            }
+
+            return published
+        } catch (error: Exception) {
+            delete(published, "incomplete copy")
+            throw error
         }
     }
 
