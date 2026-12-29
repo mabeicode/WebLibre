@@ -120,6 +120,14 @@ class MaintenanceRunner {
   /// screen that started the run still has both to show.
   MaintenanceFailure? lastFailure;
 
+  /// One line about what the latest [run] produced, for the screen that started
+  /// it.
+  ///
+  /// A backup fills this with the archive's size and the heaviest entries it
+  /// carried: "21 MB for five bookmarks" can only be answered by naming them,
+  /// and the answer is only useful where the person already is.
+  String? lastNote;
+
   Future<List<MaintenanceParticipant>> _participants() async =>
       participants ?? await resolveNativeParticipants();
 
@@ -133,6 +141,7 @@ class MaintenanceRunner {
     required String password,
   }) {
     lastFailure = null;
+    lastNote = null;
     return lease.keepAlive(() => _run(task, password: password));
   }
 
@@ -230,6 +239,10 @@ class MaintenanceRunner {
           'Backed up ${task.profileName} '
           '(${result.manifest.entryCount} files, ${result.manifest.sourceBytes} bytes)',
         );
+
+        lastNote = result.report.summary.isEmpty
+            ? null
+            : result.report.summary;
       } finally {
         try {
           if (workDir.existsSync()) {

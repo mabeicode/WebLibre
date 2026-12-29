@@ -111,6 +111,12 @@ abstract final class BackupExclusions {
       recreatedOnRestore: true,
     ),
     BackupExclusion(
+      path: 'safebrowsing',
+      reason: 'Downloaded safe-browsing and tracking-protection lists, '
+          'fetched again on the next run',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
       path: 'sessionstore-backups',
       reason: 'Session restore snapshots, rewritten by the next run',
       recreatedOnRestore: true,
@@ -201,18 +207,49 @@ abstract final class BackupExclusions {
     ),
   ];
 
-  /// Whether [relativePath] (profile-relative) is excluded.
+  /// Where the Gecko profile sits inside a profile directory.
+  ///
+  /// The backup source is the *profile directory* — the tree that also carries
+  /// `metadata.json` and the participants' staging area — while every path in
+  /// [entries] is relative to the Gecko profile itself (`places.sqlite`,
+  /// `cache`, `storage`, …), which lives at `files/mozilla/<profileId>/`
+  /// (pre-multi-profile builds: `mozilla/<profileId>/`).
+  ///
+  /// R7 matched the exclusions against the profile-directory path, so none of
+  /// them ever matched: `files/mozilla/<id>/cache/…` is not `cache`. The archive
+  /// kept every byte the exclusions were meant to drop, which is why 553 still
+  /// wrote 21 MB for a handful of bookmarks.
+  static final _geckoProfilePrefix = RegExp(
+    r'^(?:files/mozilla|mozilla)/[^/]+/(.+)$',
+  );
+
+  /// [relativePath] as the Gecko profile sees it, or unchanged when it is not
+  /// inside the Gecko profile.
+  ///
+  /// Both forms are what [isExcluded] tests, and the first path segment of the
+  /// result is what a size report groups by.
+  static String geckoRelative(String relativePath) {
+    final normalized = p.posix.normalize(relativePath.replaceAll(r'\', '/'));
+    return _geckoProfilePrefix.firstMatch(normalized)?.group(1) ?? normalized;
+  }
+
+  /// Whether [relativePath] (profile-directory-relative) is excluded.
   ///
   /// Matches a directory and everything under it, so `cache/x/y` goes with
-  /// `cache`. Comparison is on normalized POSIX paths because the manifest and
+  /// `cache`. Tested both as the profile directory sees it and as the Gecko
+  /// profile sees it, because the archive holds one tree that contains the
+  /// other. Comparison is on normalized POSIX paths because the manifest and
   /// the archive both speak that.
   static bool isExcluded(String relativePath) {
-    final normalized = p.posix.normalize(relativePath.replaceAll(r'\', '/'));
-
-    for (final exclusion in entries) {
-      if (normalized == exclusion.path ||
-          p.posix.isWithin(exclusion.path, normalized)) {
-        return true;
+    for (final candidate in {
+      p.posix.normalize(relativePath.replaceAll(r'\', '/')),
+      geckoRelative(relativePath),
+    }) {
+      for (final exclusion in entries) {
+        if (candidate == exclusion.path ||
+            p.posix.isWithin(exclusion.path, candidate)) {
+          return true;
+        }
       }
     }
 

@@ -59,10 +59,56 @@ class BackupOptions {
 }
 
 class BackupResult {
-  const BackupResult({required this.manifest, required this.archive});
+  const BackupResult({
+    required this.manifest,
+    required this.archive,
+    this.report = const BackupSizeReport(),
+  });
 
   final BackupManifest manifest;
   final File archive;
+
+  /// What the archive was made of. Shown after the run, because "21 MB for five
+  /// bookmarks" is only answerable by naming the entries that took the room.
+  final BackupSizeReport report;
+}
+
+/// The bytes a backup carried, grouped the way a person thinks about a profile.
+final class BackupSizeReport {
+  const BackupSizeReport({
+    this.archiveBytes = 0,
+    this.includedBytes = 0,
+    this.largest = const [],
+  });
+
+  /// Size of the finished `.weblibre` file.
+  final int archiveBytes;
+
+  /// Bytes copied into the staged tree, after exclusions.
+  final int includedBytes;
+
+  /// The heaviest top-level entries of the Gecko profile, heaviest first.
+  final List<(String, int)> largest;
+
+  /// `21.4 MB · cache 9.8 MB · storage 3.1 MB · …`.
+  ///
+  /// Locale-neutral on purpose: the paths are English by nature and the numbers
+  /// are the point, so this needs no translation to be read.
+  String get summary {
+    final parts = [
+      if (archiveBytes > 0) _sizeLabel(archiveBytes),
+      for (final (name, bytes) in largest) '$name ${_sizeLabel(bytes)}',
+    ];
+    return parts.join(' · ');
+  }
+
+  static String _sizeLabel(int bytes) {
+    if (bytes >= 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    if (bytes >= 1024) return '${(bytes / 1024).round()} KB';
+    return '$bytes B';
+  }
 }
 
 /// Packs [profileDir] into an encrypted archive, provider-free.
@@ -152,11 +198,17 @@ Future<BackupResult> backupProfile({
 
     await lease.assertHeld('backup.publish');
     final digest = await _sha256OfFile(archive);
+    final archiveBytes = await archive.length();
     await publish(archive);
 
     return BackupResult(
       manifest: manifest.withDigest(digest),
       archive: archive,
+      report: BackupSizeReport(
+        archiveBytes: archiveBytes,
+        includedBytes: copied.bytes,
+        largest: _heaviest(copied.byTop),
+      ),
     );
   } finally {
     // The staged copy is a full second copy of the profile; leaving it behind on
@@ -232,7 +284,7 @@ Future<void> _preflight(
   }
 }
 
-Future<({int bytes, int files})> _stageSource(
+Future<({int bytes, int files, Map<String, int> byTop})> _stageSource(
   Directory source,
   Directory target,
 ) async {
@@ -240,6 +292,12 @@ Future<({int bytes, int files})> _stageSource(
 
   var bytes = 0;
   var files = 0;
+
+  // Grouped by the first segment of the Gecko-profile-relative path, so the
+  // report names what a person would recognise (`cache`, `storage`,
+  // `places.sqlite`) rather than the container directory every one of them
+  // shares.
+  final byTop = <String, int>{};
 
   // A profile tree holds tens of thousands of files, nearly all of them in a
   // directory a previous entity already created. Remembering which saves one
@@ -260,15 +318,26 @@ Future<({int bytes, int files})> _stageSource(
     } else if (entity is File) {
       await ensureDir(p.dirname(destination));
       await entity.copy(destination);
-      bytes += await entity.length();
+      final length = await entity.length();
+      bytes += length;
       files += 1;
+      final gecko = BackupExclusions.geckoRelative(relative);
+      final top = gecko.split('/').first;
+      byTop[top] = (byTop[top] ?? 0) + length;
     } else if (entity is Link) {
       await ensureDir(p.dirname(destination));
       await Link(destination).create(await entity.target());
     }
   }
 
-  return (bytes: bytes, files: files);
+  return (bytes: bytes, files: files, byTop: byTop);
+}
+
+/// The [count] heaviest entries of [byTop], heaviest first.
+List<(String, int)> _heaviest(Map<String, int> byTop, {int count = 5}) {
+  final sorted = byTop.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  return [for (final entry in sorted.take(count)) (entry.key, entry.value)];
 }
 
 Future<String> _sha256OfFile(File file) async {

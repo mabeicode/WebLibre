@@ -288,9 +288,13 @@ class StartupMaintenanceScreen extends HookWidget {
         final result = await runner.run(task, password: password.text);
 
         final done = result.effectiveState == MaintenanceTaskState.completed;
+        // A finished backup says what it weighed and what took the room; the
+        // generic "done" line alone cannot answer why a small profile produced a
+        // large archive. Nothing else sets a note.
+        final note = runner.lastNote;
         outcome.value = _Outcome(
           done
-              ? copy.describeDone
+              ? (note == null ? copy.describeDone : '${copy.describeDone}\n$note')
               : (runner.lastFailure?.describe(l10n) ??
                     result.describeFailure(l10n) ??
                     result.error ??

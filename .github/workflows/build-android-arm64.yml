@@ -208,6 +208,16 @@ jobs:
             || { echo "精简备份没有排除图标库" >&2; exit 1; }
           grep -q "path: 'storage'" "$manifest" \
             || { echo "精简备份没有排除站点存储" >&2; exit 1; }
+          operation=apps/weblibre/lib/core/maintenance/backup_operation.dart
+          test -f "$operation" || { echo "缺少备份操作" >&2; exit 1; }
+          grep -q 'geckoRelative' "$manifest" \
+            || { echo "排除项没按 Gecko profile 相对路径匹配" >&2; exit 1; }
+          grep -q 'safebrowsing' "$manifest" \
+            || { echo "精简备份没有排除安全浏览列表" >&2; exit 1; }
+          grep -q 'BackupSizeReport' "$operation" \
+            || { echo "备份没有体积构成报告" >&2; exit 1; }
+          grep -q 'lastNote' "$runner" \
+            || { echo "维护屏拿不到体积构成" >&2; exit 1; }
           ! grep -q "'http://" "$webdav" "$config" \
             || { echo "WebDAV 层出现明文 http 字面量" >&2; exit 1; }
 
