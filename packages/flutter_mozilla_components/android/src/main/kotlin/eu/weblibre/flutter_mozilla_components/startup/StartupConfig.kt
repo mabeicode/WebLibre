@@ -51,7 +51,10 @@ enum class MaintenanceAction(val id: String) {
      * nothing to do and open the browser, which is what a queued settings backup
      * used to do.
      */
-    SETTINGS_BACKUP("settingsBackup");
+    SETTINGS_BACKUP("settingsBackup"),
+
+    /** A settings archive written over an existing profile: it reserves maintenance like a restore, because the profile it writes to is closed. */
+    SETTINGS_APPLY("settingsApply");
 
     companion object {
         fun tryFromId(id: String?): MaintenanceAction? = MaintenanceAction.entries.firstOrNull { it.id == id }

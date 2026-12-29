@@ -43,7 +43,10 @@ enum MaintenanceAction {
   /// A backup that carries only settings: an allow-list of small files plus the
   /// app's own preferences. It is applied onto a live profile instead of
   /// becoming one, so it never creates or replaces a profile.
-  settingsBackup;
+  settingsBackup,
+
+  /// Writes a settings archive over the current profile, in place.
+  settingsApply;
 
   /// Whether the action mutates state outside the profile directory and
   /// therefore cannot be rolled back once its commit barrier is durable.
@@ -53,6 +56,7 @@ enum MaintenanceAction {
     MaintenanceAction.restoreClone => false,
     MaintenanceAction.delete => true,
     MaintenanceAction.settingsBackup => false,
+    MaintenanceAction.settingsApply => true,
   };
 }
 

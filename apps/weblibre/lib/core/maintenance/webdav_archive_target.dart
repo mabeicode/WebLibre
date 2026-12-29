@@ -317,13 +317,7 @@ Future<List<WebDavArchive>> listWebDavArchives(Uri directory) async {
 
     final archives = _parseMultiStatus(reply.body, collection)
         .where(
-          (entry) =>
-              entry.name.endsWith('.weblibre') &&
-              // A settings archive is a file to apply onto a profile, not one to
-              // restore into a new one: it has no profile tree inside, so the
-              // restore flow would unpack it and refuse it. It stays in the
-              // folder, out of the list it cannot serve.
-              !entry.name.startsWith('settings_'),
+          (entry) => entry.name.endsWith('.weblibre'),
         )
         .map(
           (entry) => WebDavArchive(

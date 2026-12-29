@@ -43,7 +43,7 @@ import 'package:weblibre/utils/exit_app.dart';
 import 'package:weblibre/utils/form_validators.dart';
 import 'package:weblibre/utils/ui_helper.dart';
 
-enum RestoreTarget { createOrOverride, createNew }
+enum RestoreTarget { createOrOverride, createNew, applySettings }
 
 /// Closes the screens above the profile list, which the restore was started
 /// from.
@@ -107,8 +107,25 @@ class ProfileRestoreScreen extends HookConsumerWidget {
     /// change the answer.
     final passwordRejected = useState(false);
 
+    /// Whether this archive holds only settings.
+    ///
+    /// Read from the file name alone — the same thing that tells the two kinds
+    /// apart everywhere else, and the only property available before the password
+    /// is known. A settings archive carries no `metadata.json`, so offering to
+    /// build or replace a user from it would only produce a validation failure.
+    final settingsArchive = () {
+      final path = backupFileUri.path;
+      if (path.isEmpty) return false;
+      final name = Uri.decodeComponent(path.split('/').last);
+      return name.startsWith('settings_');
+    }();
+
     final restoreTarget = useState(
-      _targetIsFixed ? RestoreTarget.createOrOverride : RestoreTarget.createNew,
+      settingsArchive
+          ? RestoreTarget.applySettings
+          : _targetIsFixed
+          ? RestoreTarget.createOrOverride
+          : RestoreTarget.createNew,
     );
     final overwriteTarget = useState<Profile?>(forcedOverwriteTarget);
     final profiles =
@@ -310,20 +327,45 @@ class ProfileRestoreScreen extends HookConsumerWidget {
                     },
                     child: Column(
                       children: [
-                        RadioListTile(
-                          enabled: !disableInteraction,
-                          value: RestoreTarget.createNew,
-                          title: Text(l10n.user_createNewProfileTitle),
-                          subtitle: Text(l10n.user_createNewProfileSubtitle),
-                        ),
-                        RadioListTile(
-                          enabled: !disableInteraction,
-                          value: RestoreTarget.createOrOverride,
-                          title: Text(l10n.user_replaceExistingProfileTitle),
-                          subtitle: Text(
-                            l10n.user_replaceExistingProfileSubtitle,
+                        // A settings archive holds no profile data, so neither
+                        // building a user from it nor replacing one with it is
+                        // an option that could succeed: the only thing to choose
+                        // is which profile receives the settings.
+                        if (!settingsArchive) ...[
+                          RadioListTile(
+                            enabled: !disableInteraction,
+                            value: RestoreTarget.createNew,
+                            title: Text(l10n.user_createNewProfileTitle),
+                            subtitle: Text(l10n.user_createNewProfileSubtitle),
                           ),
-                        ),
+                          RadioListTile(
+                            enabled: !disableInteraction,
+                            value: RestoreTarget.createOrOverride,
+                            title: Text(l10n.user_replaceExistingProfileTitle),
+                            subtitle: Text(
+                              l10n.user_replaceExistingProfileSubtitle,
+                            ),
+                          ),
+                        ],
+                        if (settingsArchive)
+                          RadioListTile(
+                            enabled: !disableInteraction,
+                            value: RestoreTarget.applySettings,
+                            title: Text(
+                              Localizations.localeOf(context).languageCode ==
+                                      'zh'
+                                  ? '只应用设置'
+                                  : 'Apply settings only',
+                            ),
+                            subtitle: Text(
+                              Localizations.localeOf(context).languageCode ==
+                                      'zh'
+                                  ? '把这个归档里的设置写到选中的配置上；它的书签、历史和登录状态都不动'
+                                  : 'Writes this archive\'s settings onto the chosen '
+                                        'profile; its bookmarks, history and '
+                                        'sign-ins are left alone',
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -351,7 +393,8 @@ class ProfileRestoreScreen extends HookConsumerWidget {
                     subtitle: Text(l10n.user_newProfileNoSignInSubtitle),
                   ),
                 ],
-                if (restoreTarget.value == RestoreTarget.createOrOverride) ...[
+                if (restoreTarget.value == RestoreTarget.createOrOverride ||
+                    restoreTarget.value == RestoreTarget.applySettings) ...[
                   if (_targetIsFixed)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -600,6 +643,18 @@ class ProfileRestoreScreen extends HookConsumerWidget {
                                   adoptArchiveName: adoptArchiveName,
                                 );
 
+                              case RestoreTarget.applySettings: {
+                                final applyTarget = overwriteTarget.value;
+                                if (applyTarget == null) {
+                                  return;
+                                }
+                                restoreFuture.value = _queueSettingsApply(
+                                  ref,
+                                  applyTarget,
+                                  backupFileUri,
+                                );
+                              }
+
                               case RestoreTarget.createNew:
                                 // Captured now rather than read inside the
                                 // callback: it runs once the archive is open,
@@ -639,6 +694,23 @@ class ProfileRestoreScreen extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Records a settings application and restarts, like [_queueOverwrite] does.
+///
+/// Nothing is restored, so there is no profile to hand back: the rewrite happens
+/// after the restart, in a process that has the profile closed.
+Future<Profile?> _queueSettingsApply(
+  WidgetRef ref,
+  Profile target,
+  Uri backupFileUri,
+) async {
+  await ref
+      .read(userBackupServiceProvider.notifier)
+      .queueSettingsApply(target, sourceFileUri: backupFileUri);
+
+  await exitApp(ref.container, restart: true);
+  return null;
 }
 
 /// Records the replacement and restarts so the next process can perform it.

@@ -27,6 +27,7 @@ import 'package:weblibre/core/maintenance/maintenance_outcome.dart';
 import 'package:weblibre/core/maintenance/maintenance_participant.dart';
 import 'package:weblibre/core/maintenance/native_participant.dart';
 import 'package:weblibre/core/maintenance/restore_operation.dart';
+import 'package:weblibre/core/maintenance/settings_apply_operation.dart';
 import 'package:weblibre/core/startup/models/maintenance_journal.dart';
 import 'package:weblibre/core/startup/models/startup_config.dart';
 import 'package:weblibre/core/startup/startup_config_store.dart';
@@ -166,6 +167,8 @@ class MaintenanceRunner {
         break;
       case MaintenanceAction.restoreOver:
         return await _runRestoreOver(task, password);
+      case MaintenanceAction.settingsApply:
+        return await _runSettingsApply(task, password);
       case MaintenanceAction.delete:
         return await _runDelete(task);
       case MaintenanceAction.restoreClone:
@@ -349,6 +352,70 @@ class MaintenanceRunner {
     } catch (error, stackTrace) {
       logger.e(
         'Restore ${task.id} failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return await _mark(
+        task,
+        MaintenanceTaskState.recoveryRequired,
+        classifyMaintenanceFailure(error),
+      );
+    }
+  }
+
+  /// Writes a settings archive over the profile it names, in place.
+  ///
+  /// The same shape as [_runRestoreOver] — a closed profile, a leased process, a
+  /// password that arrives with the task — but a much smaller operation: no
+  /// profile is created, moved or replaced, so nothing here can lose bookmarks or
+  /// history, and a failure leaves the profile as it was.
+  Future<MaintenanceTask> _runSettingsApply(
+    MaintenanceTask task,
+    String password,
+  ) async {
+    final startupPaths = paths;
+    final unpack = unpacker;
+    final sourceFileUri = task.sourceFileUri;
+
+    if (startupPaths == null || unpack == null) {
+      return await _fail(
+        task,
+        const TaskNotRunnable(TaskNotRunnableReason.restoreUnavailableHere),
+      );
+    }
+    if (sourceFileUri == null || sourceFileUri.isEmpty) {
+      return await _fail(
+        task,
+        const TaskNotRunnable(TaskNotRunnableReason.restoreSourceMissing),
+      );
+    }
+
+    await store.transitionTask(task.id, MaintenanceTaskState.running);
+
+    try {
+      await SettingsApplyOperation(
+        lease: lease,
+        paths: startupPaths,
+        participants: await _participants(),
+        unpack: (archive, staging) =>
+            unpack(Uri.parse(sourceFileUri), staging, password),
+      ).run(
+        taskId: task.id,
+        profileId: task.profileId,
+        archiveUri: Uri.parse(sourceFileUri),
+      );
+
+      return await _completed(task);
+    } on MaintenanceLeaseLost {
+      rethrow;
+    } on MaintenanceAborted catch (error) {
+      // Nothing was replaced beyond the files this operation wrote, and it
+      // deleted its own staging: an ordinary failure, not a recovery.
+      logger.w('Settings apply ${task.id} did not start: ${error.failure}');
+      return await _fail(task, error.failure);
+    } catch (error, stackTrace) {
+      logger.e(
+        'Settings apply ${task.id} failed',
         error: error,
         stackTrace: stackTrace,
       );

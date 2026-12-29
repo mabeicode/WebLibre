@@ -86,13 +86,7 @@ class UserBackupService extends _$UserBackupService {
     final files = await _safUtil.list(dirUri.toString());
     return files
         .where(
-          (f) =>
-              !f.isDir &&
-              f.name.endsWith('.weblibre') &&
-              // Settings archives carry no profile tree, so the restore flow
-              // can only unpack them and refuse them. They stay in the folder,
-              // out of a list they cannot serve.
-              !f.name.startsWith('settings_'),
+          (f) => !f.isDir && f.name.endsWith('.weblibre'),
         )
         .toList();
   }
@@ -278,6 +272,38 @@ class UserBackupService extends _$UserBackupService {
       createdAt: DateTime.now().toUtc(),
       sourceFileUri: sourceFileUri.toString(),
       adoptArchiveName: adoptArchiveName,
+    );
+
+    final store = StartupConfigStore(filesystem.startupPaths);
+    await store.enqueueTask(task);
+
+    if (!await GeckoProfileService().armProfileRestart(
+      reason: 'maintenanceRestore',
+    )) {
+      await store.removeTask(task.id);
+      throw const MaintenanceAborted(RestartNotScheduledFailure());
+    }
+
+    return task;
+  }
+
+  /// Queues writing a *settings* archive over [profile], and arms the restart.
+  ///
+  /// Shorter than [queueRestoreOver] on purpose: nothing is decided from the
+  /// archive here — it cannot be opened without the password, which the
+  /// maintenance process asks for. What the archive is gets checked there, in
+  /// the one process allowed to write to a closed profile.
+  Future<MaintenanceTask> queueSettingsApply(
+    Profile profile, {
+    required Uri sourceFileUri,
+  }) async {
+    final task = MaintenanceTask.create(
+      id: uuid.v4(),
+      action: MaintenanceAction.settingsApply,
+      profileId: profile.uuidValue.uuid,
+      profileName: profile.name,
+      createdAt: DateTime.now().toUtc(),
+      sourceFileUri: sourceFileUri.toString(),
     );
 
     final store = StartupConfigStore(filesystem.startupPaths);
