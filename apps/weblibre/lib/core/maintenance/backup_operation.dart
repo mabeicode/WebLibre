@@ -42,10 +42,26 @@ class InsufficientStorage implements Exception {
       'InsufficientStorage(required: $requiredBytes, available: $availableBytes)';
 }
 
+/// What an archive is meant to carry.
+///
+/// [full] is a profile: every byte not excluded, so it can become a profile
+/// again. [settings] is the settings of a profile — an allow-list of a dozen
+/// small files plus the app's own preferences — which is applied *onto* a live
+/// profile instead of becoming one.
+enum BackupScope { full, settings }
+
+/// The participants a settings archive may stage.
+///
+/// The rest (shortcuts, push registrations, scheduled jobs, credentials) are
+/// per-device state: restoring them onto a device that never had them is how a
+/// profile acquires a push endpoint that belongs to someone else.
+const settingsParticipantIds = {'sharedPreferences', 'secureStorage'};
+
 class BackupOptions {
   const BackupOptions({
     this.integrityCheck = true,
     this.storageHeadroomFactor = 2.2,
+    this.scope = BackupScope.full,
   });
 
   /// Verify the archive after packing.
@@ -56,6 +72,9 @@ class BackupOptions {
   /// Above two because the staged copy and the archive coexist, plus slack for
   /// compression that does not compress and for the filesystem's own overhead.
   final double storageHeadroomFactor;
+
+  /// What this run carries. See [BackupScope].
+  final BackupScope scope;
 }
 
 class BackupResult {
@@ -145,7 +164,7 @@ Future<BackupResult> backupProfile({
     await _preflight(profileDir, options, availableBytes);
 
     await lease.assertHeld('backup.stage');
-    final copied = await _stageSource(profileDir, staging);
+    final copied = await _stageSource(profileDir, staging, options.scope);
 
     // Participants stage into the archive tree, so what they write here is what
     // a later restore of this archive reads back. State that lives outside the
@@ -162,9 +181,19 @@ Future<BackupResult> backupProfile({
     final participantScratch = Directory(p.join(workDir.path, 'participants'));
     await participantScratch.create(recursive: true);
 
+    // A settings archive stages only the participants that hold settings. The
+    // rest are per-device state; carrying them into an archive that gets applied
+    // elsewhere would move a push endpoint or a credential to a second device.
+    final stagedParticipants = options.scope == BackupScope.settings
+        ? [
+            for (final participant in participants)
+              if (settingsParticipantIds.contains(participant.id)) participant,
+          ]
+        : participants;
+
     await ParticipantCoordinator(
       lease: lease,
-      participants: participants,
+      participants: stagedParticipants,
     ).prepareAll(
       MaintenanceParticipantContext(
         taskId: taskId,
@@ -192,6 +221,19 @@ Future<BackupResult> backupProfile({
       const JsonEncoder.withIndent('  ').convert(manifest.toJson()),
       flush: true,
     );
+
+    // Says what this archive is to whoever reads it back. Absent means a full
+    // archive, which is what every archive written before this file existed is.
+    if (options.scope == BackupScope.settings) {
+      await File(p.join(staging.path, settingsScopeFileName)).writeAsString(
+        const JsonEncoder.withIndent('  ').convert({
+          'scope': settingsScopeValue,
+          'profileId': profileId,
+          'createdAt': (now ?? DateTime.now()).toUtc().toIso8601String(),
+        }),
+        flush: true,
+      );
+    }
 
     await lease.assertHeld('backup.pack');
     await pack(staging, archive);
@@ -221,8 +263,12 @@ Future<BackupResult> backupProfile({
 ///
 /// Always a copy, never an in-place pack. The exclusions are unconditional, and
 /// the manifest has to be written somewhere that is not the live profile.
-Future<Directory> stageBackupSource(Directory source, Directory target) async {
-  await _stageSource(source, target);
+Future<Directory> stageBackupSource(
+  Directory source,
+  Directory target, {
+  BackupScope scope = BackupScope.full,
+}) async {
+  await _stageSource(source, target, scope);
   return target;
 }
 
@@ -233,7 +279,14 @@ Future<Directory> stageBackupSource(Directory source, Directory target) async {
 /// tree a few steps later, so a copy of it inside the live profile can only be a
 /// leftover from an earlier restore — and carrying that into a new archive would
 /// re-publish a stale snapshot of the credentials the participants staged.
-bool _isSkipped(String relativePath) {
+bool _isSkipped(String relativePath, BackupScope scope) {
+  // A settings archive is an allow-list: everything not named in it is out,
+  // including the profile metadata, the manifest and the participants'
+  // directory, which a settings apply has no business writing over.
+  if (scope == BackupScope.settings) {
+    return !BackupExclusions.isSettingsPath(relativePath);
+  }
+
   if (BackupExclusions.isExcluded(relativePath)) return true;
 
   final normalized = p.posix.normalize(relativePath.replaceAll(r'\', '/'));
@@ -241,7 +294,10 @@ bool _isSkipped(String relativePath) {
       p.posix.isWithin(participantStagingDirName, normalized);
 }
 
-Future<({int bytes, int files})> _measureIncludedBytes(Directory source) async {
+Future<({int bytes, int files})> _measureIncludedBytes(
+  Directory source,
+  BackupScope scope,
+) async {
   var bytes = 0;
   var files = 0;
 
@@ -249,7 +305,7 @@ Future<({int bytes, int files})> _measureIncludedBytes(Directory source) async {
     if (entity is! File) continue;
 
     final relative = p.relative(entity.path, from: source.path);
-    if (_isSkipped(relative)) continue;
+    if (_isSkipped(relative, scope)) continue;
 
     bytes += await entity.length();
     files += 1;
@@ -273,7 +329,7 @@ Future<void> _preflight(
   // Measured only once there is a figure to compare it against: this is a full
   // recursive walk of the profile tree with a `stat` per file, and `_stageSource`
   // recomputes the counts that actually reach the manifest anyway.
-  final sourceBytes = (await _measureIncludedBytes(source)).bytes;
+  final sourceBytes = (await _measureIncludedBytes(source, options.scope)).bytes;
 
   final required = (sourceBytes * options.storageHeadroomFactor).ceil();
   if (available < required) {
@@ -287,6 +343,7 @@ Future<void> _preflight(
 Future<({int bytes, int files, Map<String, int> byTop})> _stageSource(
   Directory source,
   Directory target,
+  BackupScope scope,
 ) async {
   await target.create(recursive: true);
 
@@ -309,7 +366,7 @@ Future<({int bytes, int files, Map<String, int> byTop})> _stageSource(
 
   await for (final entity in source.list(recursive: true, followLinks: false)) {
     final relative = p.relative(entity.path, from: source.path);
-    if (_isSkipped(relative)) continue;
+    if (_isSkipped(relative, scope)) continue;
 
     final destination = p.join(target.path, relative);
 

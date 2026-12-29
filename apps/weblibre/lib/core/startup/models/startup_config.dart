@@ -38,7 +38,12 @@ enum MaintenanceAction {
   backup,
   restoreOver,
   restoreClone,
-  delete;
+  delete,
+
+  /// A backup that carries only settings: an allow-list of small files plus the
+  /// app's own preferences. It is applied onto a live profile instead of
+  /// becoming one, so it never creates or replaces a profile.
+  settingsBackup;
 
   /// Whether the action mutates state outside the profile directory and
   /// therefore cannot be rolled back once its commit barrier is durable.
@@ -47,6 +52,7 @@ enum MaintenanceAction {
     MaintenanceAction.restoreOver => true,
     MaintenanceAction.restoreClone => false,
     MaintenanceAction.delete => true,
+    MaintenanceAction.settingsBackup => false,
   };
 }
 

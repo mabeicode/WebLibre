@@ -28,6 +28,16 @@ part 'backup_manifest.g.dart';
 /// Name of the manifest inside the archive root.
 const backupManifestFileName = 'weblibre_backup.json';
 
+/// Marker written into a *settings* archive's root.
+///
+/// The settings scope is not a manifest field: the manifest is generated code
+/// in this tree, and a field added there needs `build_runner`, which CI does not
+/// run. A one-key file at the archive root says the same thing to whoever reads
+/// the archive back, and a full archive simply does not have it.
+const settingsScopeFileName = 'weblibre_scope.json';
+
+const settingsScopeValue = 'settings';
+
 const backupManifestVersion = 1;
 
 /// Directory inside the archive holding staged participant state.
@@ -115,6 +125,19 @@ abstract final class BackupExclusions {
       reason: 'Downloaded safe-browsing and tracking-protection lists, '
           'fetched again on the next run',
       recreatedOnRestore: true,
+    ),
+    // Add-ons. The files are megabytes and reinstallable from the add-on store;
+    // the database that lists them has to go with them, or a restored profile
+    // would claim add-ons whose files are not there and show them as broken.
+    BackupExclusion(
+      path: 'extensions',
+      reason: 'Add-on files, reinstalled from the add-on store',
+      recreatedOnRestore: false,
+    ),
+    BackupExclusion(
+      path: 'extensions.json',
+      reason: 'Add-on database; without the files it names, it lies',
+      recreatedOnRestore: false,
     ),
     BackupExclusion(
       path: 'sessionstore-backups',
@@ -206,6 +229,46 @@ abstract final class BackupExclusions {
       recreatedOnRestore: false,
     ),
   ];
+
+  /// The files a *settings* archive carries, Gecko-relative.
+  ///
+  /// This is an allow-list, not a trim of [entries]: what a settings restore
+  /// writes over a live profile has to be small, restart-only, and free of
+  /// per-device state. Bookmarks, history, logins, cookies, open tabs and
+  /// per-site storage are deliberately absent — a settings archive moves the
+  /// settings of a browser, not the browsing.
+  ///
+  /// `prefs.js` is the one that matters most: it holds every `about:config`
+  /// value the user changed. `permissions.sqlite` carries per-site permission
+  /// decisions (the exceptions a person made by hand cannot be re-derived).
+  /// `search.json.mozlz4` and `handlers.json` are the engine and protocol
+  /// choices, which also cannot be re-derived.
+  static const settingsPaths = <String>{
+    'prefs.js',
+    'user.js',
+    'permissions.sqlite',
+    'permissions.sqlite-wal',
+    'permissions.sqlite-shm',
+    'handlers.json',
+    'search.json.mozlz4',
+    'search-metadata.json',
+    'xulstore.json',
+    'containers.json',
+    'extension-preferences.json',
+    'protections.sqlite',
+  };
+
+  /// Whether [relativePath] belongs in a settings archive.
+  ///
+  /// Files only, at the Gecko profile root: a directory of the same name is not
+  /// a settings file, and `prefs.js` under `storage/` is someone else's.
+  static bool isSettingsPath(String relativePath) {
+    final rel = geckoRelative(relativePath);
+    if (rel.contains('/')) return false;
+    if (settingsPaths.contains(rel)) return true;
+    // Search engine settings are one file per locale in some versions.
+    return rel.startsWith('search') && rel.endsWith('.json.mozlz4');
+  }
 
   /// Where the Gecko profile sits inside a profile directory.
   ///

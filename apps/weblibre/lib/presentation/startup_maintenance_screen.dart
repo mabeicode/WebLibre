@@ -992,6 +992,14 @@ _ActionFlags _flagsFor(MaintenanceTask task) => switch (task.action) {
     isRunnable: true,
     icon: Icons.lock_outline,
   ),
+  // A settings backup restarts and writes a file exactly like a full one; only
+  // what goes into the file differs, and that is not this screen's business.
+  MaintenanceAction.settingsBackup => const _ActionFlags(
+    needsInput: true,
+    needsPassword: true,
+    isRunnable: true,
+    icon: Icons.tune,
+  ),
   MaintenanceAction.restoreOver => const _ActionFlags(
     needsInput: true,
     needsPassword: true,
@@ -1062,6 +1070,17 @@ _ActionText _copyFor(
   MaintenanceTask task,
 ) => switch (task.action) {
   MaintenanceAction.backup => _ActionText(
+    verb: l10n.startup_maintenanceBackupVerb,
+    retry: l10n.startup_maintenanceBackupRetry,
+    cancel: l10n.startup_maintenanceBackupCancel,
+    describe: l10n.startup_maintenanceBackupDescribe(task.profileName),
+    consequence: l10n.startup_maintenanceBackupConsequence(
+      l10n.profileCopy_secretDataDescription,
+    ),
+    activity: l10n.startup_maintenanceBackupActivity(task.profileName),
+    describeDone: l10n.startup_maintenanceBackupDescribeDone(task.profileName),
+  ),
+  MaintenanceAction.settingsBackup => _ActionText(
     verb: l10n.startup_maintenanceBackupVerb,
     retry: l10n.startup_maintenanceBackupRetry,
     cancel: l10n.startup_maintenanceBackupCancel,

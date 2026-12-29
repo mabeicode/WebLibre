@@ -56,6 +56,10 @@ class ProfileBackupScreen extends HookConsumerWidget {
     final theme = Theme.of(context);
     final integrityVerification = useState(true);
 
+    /// Settings only: for a file meant to carry preferences to another install,
+    /// not to become a profile again.
+    final settingsOnly = useState(false);
+
     /// Whether the folder's last write check blamed it, so the row can say so
     /// instead of naming the folder as if it were fine. Set from every check,
     /// so one that passes clears it again.
@@ -312,6 +316,7 @@ class ProfileBackupScreen extends HookConsumerWidget {
         ref,
         profile,
         integrityCheck: integrityVerification.value,
+        settingsOnly: settingsOnly.value,
       );
     }
 
@@ -425,6 +430,27 @@ class ProfileBackupScreen extends HookConsumerWidget {
                 title: Text(l10n.user_verifyBackupIntegrityTitle),
                 subtitle: Text(l10n.user_verifyBackupIntegritySubtitle),
               ),
+              // Written into the screen rather than into the ARB set, like the
+              // settings-transfer labels: the wording is the point here, and a
+              // switch cannot be translated into a setting.
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: settingsOnly.value,
+                onChanged: disableInteraction
+                    ? null
+                    : (value) {
+                        settingsOnly.value = value;
+                      },
+                title: Text(_speaksChinese(context) ? '只备份设置' : 'Settings only'),
+                subtitle: Text(
+                  _speaksChinese(context)
+                      ? '只含偏好、搜索引擎、站点权限等小文件，可应用到另一台设备的当前配置；'
+                            '书签、历史、密码、cookie 不在其中'
+                      : 'Preferences, search engines and site permissions only, '
+                            'applied onto the current profile of another install; '
+                            'bookmarks, history, passwords and cookies stay out',
+                ),
+              ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.info_outline),
@@ -494,10 +520,15 @@ Future<bool> _queueAndRestart(
   WidgetRef ref,
   Profile profile, {
   required bool integrityCheck,
+  bool settingsOnly = false,
 }) async {
   await ref
       .read(userBackupServiceProvider.notifier)
-      .queueBackup(profile, integrityCheck: integrityCheck);
+      .queueBackup(
+        profile,
+        integrityCheck: integrityCheck,
+        settingsOnly: settingsOnly,
+      );
 
   await exitApp(ref.container, restart: true);
   return true;

@@ -103,12 +103,18 @@ class UserBackupService extends _$UserBackupService {
   Future<MaintenanceTask> queueBackup(
     Profile profile, {
     required bool integrityCheck,
+    bool settingsOnly = false,
   }) async {
     final targetUri = await _resolveTargetUri();
 
     final task = MaintenanceTask.create(
       id: uuid.v4(),
-      action: MaintenanceAction.backup,
+      // Both write the same kind of archive to the same place; the action is
+      // what says how much of the profile goes in, and the next process reads
+      // it back from the task rather than from a second record.
+      action: settingsOnly
+          ? MaintenanceAction.settingsBackup
+          : MaintenanceAction.backup,
       profileId: profile.uuidValue.uuid,
       profileName: profile.name,
       createdAt: DateTime.now().toUtc(),

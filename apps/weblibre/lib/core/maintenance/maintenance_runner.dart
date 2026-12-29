@@ -162,6 +162,7 @@ class MaintenanceRunner {
 
     switch (task.action) {
       case MaintenanceAction.backup:
+      case MaintenanceAction.settingsBackup:
         break;
       case MaintenanceAction.restoreOver:
         return await _runRestoreOver(task, password);
@@ -221,7 +222,12 @@ class MaintenanceRunner {
           profileName: task.profileName,
           workDir: workDir,
           taskId: task.id,
-          options: BackupOptions(integrityCheck: task.integrityCheck),
+                    options: BackupOptions(
+            integrityCheck: task.integrityCheck,
+            scope: task.action == MaintenanceAction.settingsBackup
+                ? BackupScope.settings
+                : BackupScope.full,
+          ),
           participants: await _participants(),
           availableBytes: availableBytes,
           now: now(),
@@ -547,10 +553,17 @@ class MaintenanceRunner {
     MaintenanceFailure failure,
   ) => _mark(task, MaintenanceTaskState.failed, failure);
 
-  String _archiveName(MaintenanceTask task) => backupArchiveName(
-    profileName: task.profileName,
-    // Local, and stamped when the archive is written rather than when it was
-    // queued — a restart sits between those two moments.
-    at: now(),
-  );
+  String _archiveName(MaintenanceTask task) {
+    final name = backupArchiveName(
+      profileName: task.profileName,
+      // Local, and stamped when the archive is written rather than when it was
+      // queued — a restart sits between those two moments.
+      at: now(),
+    );
+    // A settings archive is not a profile. The name says which is which, so a
+    // folder holding both is readable without opening either.
+    return task.action == MaintenanceAction.settingsBackup
+        ? 'settings_$name'
+        : name;
+  }
 }
