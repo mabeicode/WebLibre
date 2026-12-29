@@ -221,6 +221,45 @@ jobs:
           ! grep -q "'http://" "$webdav" "$config" \
             || { echo "WebDAV 层出现明文 http 字面量" >&2; exit 1; }
 
+      # r9–r12 的断言：设置档、精简排除项、还原落法。这些之前只在本地门禁里，
+      # 云端一条都没查，于是「排错了/白名单被删/开关又回来」只能靠人肉发现。
+      - name: Gate (settings scope, slim exclusions, restore targets)
+        run: |
+          set -euo pipefail
+          manifest=apps/weblibre/lib/core/maintenance/backup_manifest.dart
+          operation=apps/weblibre/lib/core/maintenance/backup_operation.dart
+          apply=apps/weblibre/lib/core/maintenance/settings_apply_operation.dart
+          runner=apps/weblibre/lib/core/maintenance/maintenance_runner.dart
+          restore=apps/weblibre/lib/features/user/domain/presentation/screens/profile_restore.dart
+          backup_screen=apps/weblibre/lib/features/user/domain/presentation/screens/profile_backup.dart
+          service=apps/weblibre/lib/features/user/domain/services/user_backup.dart
+
+          test -f "$apply" || { echo "缺少设置档应用层" >&2; exit 1; }
+          grep -q 'BackupScope' "$manifest" || grep -q 'BackupScope' "$operation" \
+            || { echo "备份档位（full/settings）不见了" >&2; exit 1; }
+          grep -q 'settingsScopeFileName' "$manifest" \
+            || { echo "设置档的标记文件常量不见了" >&2; exit 1; }
+          grep -q 'settingsPaths' "$manifest" \
+            || { echo "设置档白名单不见了" >&2; exit 1; }
+          for needle in security_state no_backup small_web.db; do
+            grep -q "$needle" "$manifest" \
+              || { echo "整包没有排除 $needle" >&2; exit 1; }
+          done
+          # bang.db 装着用户自己的规则与历史，不许被「顺手清理」排掉。
+          ! grep -q "path: 'databases/bang.db'" "$manifest" \
+            || { echo "整包把 bang.db 排掉了，用户规则会丢" >&2; exit 1; }
+          grep -q 'extensions.json' "$manifest" \
+            || { echo "扩展本体排了、插件库没排" >&2; exit 1; }
+          grep -q 'RestoreTarget.applySettings' "$restore" \
+            || { echo "还原页没有设置档落法" >&2; exit 1; }
+          grep -q 'queueSettingsApply' "$service" \
+            || { echo "设置档应用没接到服务层" >&2; exit 1; }
+          grep -q '_runSettingsApply' "$runner" \
+            || { echo "维护屏没有应用设置档的分支" >&2; exit 1; }
+          # 「只备份设置」开关 r12 已删，入口不该再回来。
+          ! grep -q 'settingsOnly' "$backup_screen" "$service" \
+            || { echo "「只备份设置」开关又回来了" >&2; exit 1; }
+
       - name: Build fdroidStable arm64 APK
         working-directory: apps/weblibre
         run: flutter build apk --release --flavor fdroidStable --target-platform android-arm64 --split-per-abi --no-tree-shake-icons
