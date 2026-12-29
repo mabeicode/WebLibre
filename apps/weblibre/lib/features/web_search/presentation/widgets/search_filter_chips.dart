@@ -26,6 +26,7 @@ import 'package:weblibre/features/search_credits/domain/repositories/web_search_
 import 'package:weblibre/features/web_search/data/locale_options.dart';
 import 'package:weblibre/features/web_search/domain/providers/localized_locale_options.dart';
 import 'package:weblibre/l10n/generated/app_localizations.dart';
+import 'package:weblibre/presentation/widgets/app_menu.dart';
 
 class _FilterPill extends StatelessWidget {
   final IconData icon;
@@ -107,8 +108,8 @@ class _MenuRow extends StatelessWidget {
       children: [
         Expanded(
           child: subtitle != null
-              ? RichText(
-                  text: TextSpan(
+              ? Text.rich(
+                  TextSpan(
                     children: [
                       TextSpan(
                         text: label,
@@ -138,15 +139,6 @@ class _MenuRow extends StatelessWidget {
                   ),
                 ),
         ),
-        if (isSelected)
-          Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Icon(
-              Icons.check_rounded,
-              size: 18,
-              color: colorScheme.primary,
-            ),
-          ),
       ],
     );
   }
@@ -195,7 +187,7 @@ class LanguageSelector extends ConsumerWidget {
         if (l.code != defaultOption?.code) l,
     ]..sort((a, b) => a.name.compareTo(b.name));
 
-    return MenuAnchor(
+    return AppMenuAnchor(
       builder: (context, controller, _) => _FilterPill(
         icon: Icons.translate_rounded,
         label: label,
@@ -203,7 +195,8 @@ class LanguageSelector extends ConsumerWidget {
         onTap: () => controller.isOpen ? controller.close() : controller.open(),
       ),
       menuChildren: [
-        MenuItemButton(
+        MenuChoiceItem(
+          selected: selected == null,
           onPressed: () {
             ref
                 .read(webSearchSettingsControllerProvider.notifier)
@@ -217,7 +210,8 @@ class LanguageSelector extends ConsumerWidget {
         ),
         const Divider(),
         for (final option in others)
-          MenuItemButton(
+          MenuChoiceItem(
+            selected: selected == option.code,
             onPressed: () {
               ref
                   .read(webSearchSettingsControllerProvider.notifier)
@@ -271,7 +265,7 @@ class CountrySelector extends ConsumerWidget {
         if (c.code != defaultOption?.code) c,
     ]..sort((a, b) => a.name.compareTo(b.name));
 
-    return MenuAnchor(
+    return AppMenuAnchor(
       builder: (context, controller, _) => _FilterPill(
         icon: Icons.public_rounded,
         label: label,
@@ -279,7 +273,8 @@ class CountrySelector extends ConsumerWidget {
         onTap: () => controller.isOpen ? controller.close() : controller.open(),
       ),
       menuChildren: [
-        MenuItemButton(
+        MenuChoiceItem(
+          selected: selected == null,
           onPressed: () {
             ref
                 .read(webSearchSettingsControllerProvider.notifier)
@@ -292,7 +287,8 @@ class CountrySelector extends ConsumerWidget {
         ),
         if (defaultOption != null) ...[
           const Divider(),
-          MenuItemButton(
+          MenuChoiceItem(
+            selected: selected == defaultOption.code,
             onPressed: () {
               ref
                   .read(webSearchSettingsControllerProvider.notifier)
@@ -307,7 +303,8 @@ class CountrySelector extends ConsumerWidget {
         ],
         const Divider(),
         for (final option in others)
-          MenuItemButton(
+          MenuChoiceItem(
+            selected: selected == option.code,
             onPressed: () {
               ref
                   .read(webSearchSettingsControllerProvider.notifier)
@@ -343,7 +340,7 @@ class SafeSearchSelector extends ConsumerWidget {
 
     final isHighlighted = selected != null;
 
-    return MenuAnchor(
+    return AppMenuAnchor(
       builder: (context, controller, _) => _FilterPill(
         icon: Icons.shield_moon_outlined,
         label: _label(l10n, selected),
@@ -351,7 +348,8 @@ class SafeSearchSelector extends ConsumerWidget {
         onTap: () => controller.isOpen ? controller.close() : controller.open(),
       ),
       menuChildren: [
-        MenuItemButton(
+        MenuChoiceItem(
+          selected: selected == null,
           onPressed: () {
             ref
                 .read(webSearchSettingsControllerProvider.notifier)
@@ -363,7 +361,8 @@ class SafeSearchSelector extends ConsumerWidget {
           ),
         ),
         const Divider(),
-        MenuItemButton(
+        MenuChoiceItem(
+          selected: selected == SafeSearch.none,
           onPressed: () {
             ref
                 .read(webSearchSettingsControllerProvider.notifier)
@@ -375,7 +374,8 @@ class SafeSearchSelector extends ConsumerWidget {
             isHighlighted: true,
           ),
         ),
-        MenuItemButton(
+        MenuChoiceItem(
+          selected: selected == SafeSearch.moderate,
           onPressed: () {
             ref
                 .read(webSearchSettingsControllerProvider.notifier)
@@ -386,7 +386,8 @@ class SafeSearchSelector extends ConsumerWidget {
             isSelected: selected == SafeSearch.moderate,
           ),
         ),
-        MenuItemButton(
+        MenuChoiceItem(
+          selected: selected == SafeSearch.strict,
           onPressed: () {
             ref
                 .read(webSearchSettingsControllerProvider.notifier)
@@ -423,7 +424,7 @@ class FreshnessSelector extends ConsumerWidget {
 
     final isHighlighted = selected != null;
 
-    return MenuAnchor(
+    return AppMenuAnchor(
       builder: (context, controller, _) => _FilterPill(
         icon: Icons.schedule_rounded,
         label: _label(l10n, selected),
@@ -431,7 +432,8 @@ class FreshnessSelector extends ConsumerWidget {
         onTap: () => controller.isOpen ? controller.close() : controller.open(),
       ),
       menuChildren: [
-        MenuItemButton(
+        MenuChoiceItem(
+          selected: selected == null,
           onPressed: () {
             ref
                 .read(webSearchSettingsControllerProvider.notifier)
@@ -444,7 +446,8 @@ class FreshnessSelector extends ConsumerWidget {
         ),
         const Divider(),
         for (final value in TimeRange.values)
-          MenuItemButton(
+          MenuChoiceItem(
+            selected: selected == value,
             onPressed: () {
               ref
                   .read(webSearchSettingsControllerProvider.notifier)

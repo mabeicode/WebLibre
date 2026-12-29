@@ -4633,12 +4633,6 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 selected} other{{count} selected}}'**
   String bookmarks_selectionCount(int count);
 
-  /// Tooltip of the button that opens all selected bookmarks in new tabs without switching to them.
-  ///
-  /// In en, this message translates to:
-  /// **'Open in background'**
-  String get bookmarks_tooltipOpenInBackground;
-
   /// Tooltip of the button that moves the selected bookmarks to another folder.
   ///
   /// In en, this message translates to:
@@ -4753,7 +4747,7 @@ abstract class AppLocalizations {
   /// **'Open in New Tab'**
   String get bookmarks_actionOpenInNewTab;
 
-  /// Menu item of a bookmark: open it in a new tab without switching to it.
+  /// Menu item of a bookmark, and of the menu while several are selected: open it, or each of them, in a new tab without switching to it.
   ///
   /// In en, this message translates to:
   /// **'Open in Background'**
@@ -5323,11 +5317,11 @@ abstract class AppLocalizations {
   /// **'Folder deleted'**
   String get bookmarks_folderDeleted;
 
-  /// Tooltip of the button that selects every bookmark and folder shown while selecting.
+  /// Menu item while bookmarks are selected: select every bookmark and folder shown.
   ///
   /// In en, this message translates to:
-  /// **'Select all'**
-  String get bookmarks_tooltipSelectAll;
+  /// **'Select All'**
+  String get bookmarks_actionSelectAll;
 
   /// Menu item of a bookmark: open it in a new private tab.
   ///
@@ -11203,11 +11197,29 @@ abstract class AppLocalizations {
   /// **'Show beside'**
   String get splitView_pickerTitle;
 
-  /// Screen reader label of the small split glyph on a tab in the tab list or tab switcher: this tab is one of the two pages shown together in split view.
+  /// Screen reader label of the small split glyph on a tab in the tab list or tab switcher: this tab is one of the two pages shown together in split view, the one on the left.
   ///
   /// In en, this message translates to:
-  /// **'In split view'**
-  String get splitView_memberMark;
+  /// **'In split view, left page'**
+  String get splitView_memberMarkLeft;
+
+  /// Screen reader label of the small split glyph on a tab in the tab list or tab switcher: this tab is one of the two pages shown together in split view, the one on the right.
+  ///
+  /// In en, this message translates to:
+  /// **'In split view, right page'**
+  String get splitView_memberMarkRight;
+
+  /// Screen reader label of the small split glyph on a tab in the tab list or tab switcher: this tab is one of the two pages shown together in split view, the one at the top.
+  ///
+  /// In en, this message translates to:
+  /// **'In split view, top page'**
+  String get splitView_memberMarkTop;
+
+  /// Screen reader label of the small split glyph on a tab in the tab list or tab switcher: this tab is one of the two pages shown together in split view, the one at the bottom.
+  ///
+  /// In en, this message translates to:
+  /// **'In split view, bottom page'**
+  String get splitView_memberMarkBottom;
 
   /// Title of the tab tray while it is used to choose the page shown next to the focused one in split view (after 'Replace other page…'). Its new-tab button opens a new page there instead.
   ///
@@ -11545,6 +11557,12 @@ abstract class AppLocalizations {
   /// **'Site Assignments'**
   String get tabs_siteAssignmentsTitle;
 
+  /// What a screen reader says for one of the color swatches of a container. The swatches show no text.
+  ///
+  /// In en, this message translates to:
+  /// **'Color {number} of {count}'**
+  String tabs_containerColorLabel(int number, int count);
+
   /// Label of the field for adding a website to the container's assigned sites.
   ///
   /// In en, this message translates to:
@@ -11787,12 +11805,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Assignments'**
   String get tabs_sectionAssignments;
-
-  /// Row in the container editor that opens the list of websites always opened in this container.
-  ///
-  /// In en, this message translates to:
-  /// **'Assigned Sites'**
-  String get tabs_assignedSites;
 
   /// Line under "Assigned Sites". count is the number of site rules.
   ///
@@ -12853,6 +12865,12 @@ abstract class AppLocalizations {
   /// **'Your settings stay as they are unless you change them here.'**
   String get onboarding_updateNoticeSettingsPreserved;
 
+  /// Row on the onboarding Welcome and "Your setup" steps, with the current language under it, and the title of the screen it opens: the language of WebLibre's own interface, not the languages websites see ("Website languages").
+  ///
+  /// In en, this message translates to:
+  /// **'App language'**
+  String get onboarding_appLanguageTitle;
+
   /// Checkbox on the welcome page that must be ticked to continue. The text between <eula>…</eula> and <privacy>…</privacy> becomes a tappable link to the license agreement and the privacy policy; keep both tag pairs and translate the text inside them. EULA is short for End User License Agreement.
   ///
   /// In en, this message translates to:
@@ -12984,6 +13002,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Which languages websites should show you'**
   String get onboarding_privacyBrowserLanguagesSubtitle;
+
+  /// Row on the onboarding "Privacy & security" and "Your setup" steps, with the current choice (for example "Off" or "DuckDuckGo") under it: where missing website icons for lists are fetched from. Opens the "Website Icons" settings screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Website icons'**
+  String get onboarding_websiteIconsTitle;
+
+  /// Section title on the onboarding "Privacy & security" step, above automatic deletion of browsing data and how long history is kept.
+  ///
+  /// In en, this message translates to:
+  /// **'Browsing data'**
+  String get onboarding_browsingDataTitle;
 
   /// Heading of a warning shown when several preferred languages are set, which makes the browser easier to recognize.
   ///
@@ -13231,11 +13261,23 @@ abstract class AppLocalizations {
   /// **'Websites ask before local connections'**
   String get onboarding_yourSetupLocalNetwork;
 
-  /// Summary line: how long browsing history is kept before it is deleted automatically.
+  /// Summary line on the onboarding "Your setup" step: browsing data is deleted automatically, only when the user quits WebLibre. The selected types (for example "History, Cookies") are listed under it.
   ///
   /// In en, this message translates to:
-  /// **'History is kept for {days, plural, =1{1 day} other{{days} days}}'**
-  String onboarding_yourSetupHistoryRetention(int days);
+  /// **'Selected browsing data is deleted when you quit'**
+  String get onboarding_yourSetupDeleteOnQuit;
+
+  /// Summary line on the onboarding "Your setup" step: browsing data is deleted automatically, when the user quits WebLibre and each time it starts. The selected types (for example "History, Cookies") are listed under it.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected browsing data is deleted when you quit and on every start'**
+  String get onboarding_yourSetupDeleteOnQuitAndStart;
+
+  /// Summary line: browsing history is not deleted by age. Not "forever": the oldest visits are still dropped once the history becomes very large.
+  ///
+  /// In en, this message translates to:
+  /// **'History is kept without a time limit'**
+  String get onboarding_yourSetupHistoryNoLimit;
 
   /// Onboarding "Your setup" step: heading above the features the setup hides. Each row opens Customize at the switch that shows it; "for now" says this can change later.
   ///
@@ -13429,12 +13471,6 @@ abstract class AppLocalizations {
   /// **'Tab bar position'**
   String get onboarding_tabBarPositionTitle;
 
-  /// Value under the "Search suggestions" row of the "Your choices" summary when no suggestion provider is chosen.
-  ///
-  /// In en, this message translates to:
-  /// **'Off'**
-  String get onboarding_yourChoicesSuggestionsOff;
-
   /// Heading of the protections on the onboarding "Your setup" step. Nothing applies before the user taps Done, so the heading says they turn on then. "Done" is the button label (common_done); use the same translation.
   ///
   /// In en, this message translates to:
@@ -13447,10 +13483,10 @@ abstract class AppLocalizations {
   /// **'Installed when you tap Done; asks for its permissions'**
   String get onboarding_ublockInstallOnDoneSubtitle;
 
-  /// Subtitle of the "Privacy & security" row on the onboarding "Your setup" step (shown when the chosen preset skips that step but Advanced privacy was shown afterwards): what the page it opens holds.
+  /// Subtitle of the "Privacy & security" row on the onboarding "Your setup" step (shown when the chosen preset skips that step, but Advanced privacy was shown afterwards or a choice made on it still applies): what the page it opens holds.
   ///
   /// In en, this message translates to:
-  /// **'Local connections, fingerprinting, Secure DNS and website languages'**
+  /// **'Secure DNS, fingerprinting, browsing data, website icons and more'**
   String get onboarding_privacySecurityRowSubtitle;
 
   /// Heading of the goal switches on the onboarding "Your setup" step (keep accounts apart, lock the browser, connections, on-device AI, sync). Each one adds something to the setup, and several open a setup screen once Done is tapped. "Your setup" is the step's title (onboarding_yourSetupTitle); use the same term.
@@ -15569,6 +15605,42 @@ abstract class AppLocalizations {
   /// **'Error Logs'**
   String get settings_errorLogsTitle;
 
+  /// Log level "trace": in the filter of the error log screen, and as the title of an entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Trace'**
+  String get settings_logLevelTrace;
+
+  /// Log level "debug": in the filter of the error log screen, and as the title of an entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Debug'**
+  String get settings_logLevelDebug;
+
+  /// Log level "info": in the filter of the error log screen, and as the title of an entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Info'**
+  String get settings_logLevelInfo;
+
+  /// Log level "warning": in the filter of the error log screen, and as the title of an entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning'**
+  String get settings_logLevelWarning;
+
+  /// Log level "error": in the filter of the error log screen, and as the title of an entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get settings_logLevelError;
+
+  /// Log level "fatal": in the filter of the error log screen, and as the title of an entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Fatal'**
+  String get settings_logLevelFatal;
+
   /// Comma-separated search terms for this setting. Not displayed; include synonyms users might type.
   ///
   /// In en, this message translates to:
@@ -16835,12 +16907,6 @@ abstract class AppLocalizations {
   /// **'Browse installed, disabled, available, and unsupported extensions'**
   String get settings_manageExtensionsSubtitle;
 
-  /// Row that opens settings for a custom Mozilla add-on collection as extension source.
-  ///
-  /// In en, this message translates to:
-  /// **'Custom Collection'**
-  String get settings_customCollectionTitle;
-
   /// Comma-separated search terms for this setting. Not displayed; include synonyms users might type.
   ///
   /// In en, this message translates to:
@@ -17237,10 +17303,10 @@ abstract class AppLocalizations {
   /// **'A pinned search bar above the home sections'**
   String get settings_homeSearchBarTopDescription;
 
-  /// Explanation under "In the tab bar". QR means QR code scanning.
+  /// Explanation under "In the tab bar".
   ///
   /// In en, this message translates to:
-  /// **'The tab bar\'s address field, with QR and voice search'**
+  /// **'The tab bar\'s address field'**
   String get settings_homeSearchBarTabBarDescription;
 
   /// Title of the general settings screen and category.
@@ -18010,7 +18076,7 @@ abstract class AppLocalizations {
   /// Comma-separated search terms for this setting. Not displayed; include synonyms users might type.
   ///
   /// In en, this message translates to:
-  /// **'search, bar, position, address, url, top, bottom, tab bar, home'**
+  /// **'search, bar, position, address, url, top, bottom, tab bar, home, layout'**
   String get settings_indexHomeSearchBarPlacementKeywords;
 
   /// Explanation of that setting.
@@ -19189,12 +19255,6 @@ abstract class AppLocalizations {
   /// **'Known trackers can\'t connect to apps on this device or to devices on your network'**
   String get settings_lnaBlockTrackersSubtitle;
 
-  /// Title of the screen for exporting and importing settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Export & Import'**
-  String get settings_transferTitle;
-
   /// Menu item for choosing a different folder for exported settings files.
   ///
   /// In en, this message translates to:
@@ -19869,6 +19929,36 @@ abstract class AppLocalizations {
   /// **'bangs'**
   String get settings_searchSectionBangShortcutsKeywords;
 
+  /// Name of home's search bar in the Toolbar & Layout editor: a section of its settings list, and a part of the preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Bar'**
+  String get settings_searchBarSectionTitle;
+
+  /// Row in the Toolbar & Layout settings, heading and screen title for choosing and ordering the buttons at the end of the search bars (scan QR code, voice search).
+  ///
+  /// In en, this message translates to:
+  /// **'Customize Search Bar Buttons'**
+  String get settings_customizeSearchBarButtons;
+
+  /// Comma-separated search terms for this setting. Not displayed; include synonyms users might type.
+  ///
+  /// In en, this message translates to:
+  /// **'microphone, mic, voice, dictation, speech, qr, barcode, camera, scan, icons, hide, remove, reorder'**
+  String get settings_customizeSearchBarButtonsKeywords;
+
+  /// Explanation under that row.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose and order the buttons shown in search bars'**
+  String get settings_customizeSearchBarButtonsSubtitle;
+
+  /// Instruction at the top of that screen. Search bars are the ones on the home page, new tabs, the tab view and feeds. Toolbar buttons have a settings screen of their own.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to reorder. Switch a button off to remove it from every search bar. Toolbar buttons are set up separately.'**
+  String get settings_searchBarButtonsHint;
+
   /// Section heading on the search settings screen for history and suggestions.
   ///
   /// In en, this message translates to:
@@ -20192,12 +20282,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Local AI features including topic and tab suggestions'**
   String get settings_indexOnDeviceAiSubtitle;
-
-  /// Title of the screen for managing uBlock Origin filter lists. uBlock is a product name.
-  ///
-  /// In en, this message translates to:
-  /// **'uBlock Filter Lists'**
-  String get settings_ublockListsTitle;
 
   /// Placeholder of the search field on that screen.
   ///

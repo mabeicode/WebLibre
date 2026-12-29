@@ -27,7 +27,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:weblibre/core/design/app_colors.dart';
+import 'package:weblibre/core/design/display_features.dart';
 import 'package:weblibre/core/providers/persisted_bool.dart';
+import 'package:weblibre/domain/entities/search_bar_button.dart';
 import 'package:weblibre/domain/feature_policy/feature_policy.dart';
 import 'package:weblibre/features/geckoview/domain/providers.dart';
 import 'package:weblibre/features/geckoview/features/browser/domain/entities/tab_view_filter_options.dart';
@@ -47,8 +49,9 @@ import 'package:weblibre/features/user/data/models/general_settings.dart';
 import 'package:weblibre/features/user/domain/repositories/general_settings.dart';
 import 'package:weblibre/l10n/generated/app_localizations.dart';
 import 'package:weblibre/presentation/hooks/menu_controller.dart';
+import 'package:weblibre/presentation/widgets/app_menu.dart';
 import 'package:weblibre/presentation/widgets/browser_system_bars_style.dart';
-import 'package:weblibre/presentation/widgets/speech_to_text_button.dart';
+import 'package:weblibre/presentation/widgets/search_bar_buttons.dart';
 import 'package:weblibre/utils/ui_helper.dart' as ui_helper;
 
 /// Widget for tab filters (container chips with synced option)
@@ -446,10 +449,9 @@ class TabViewHeader extends HookConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (!hasSearchText)
-                          SpeechToTextButton(
-                            onTextReceived: (data) {
-                              searchTextController.text = data;
-                            },
+                          SearchBarButtons(
+                            offered: const [SearchBarButton.voiceSearch],
+                            onText: (text) => searchTextController.text = text,
                           ),
                         IconButton(
                           onPressed: () {
@@ -698,7 +700,7 @@ class _TabViewActionRow extends HookConsumerWidget {
                   .tabTypeFilter(TabTypeFilter.all)
                   .hasActiveFilter;
 
-              return MenuAnchor(
+              return AppMenuAnchor(
                 controller: filterMenuController,
                 consumeOutsideTap: true,
                 menuChildren: [
@@ -707,12 +709,9 @@ class _TabViewActionRow extends HookConsumerWidget {
                     leadingIcon: const Icon(Icons.sort),
                     menuChildren: [
                       ...TabSortType.values.map(
-                        (sort) => MenuItemButton(
-                          leadingIcon: Icon(
-                            filterOptions.sortType == sort
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_unchecked,
-                          ),
+                        (sort) => MenuChoiceItem(
+                          selected: filterOptions.sortType == sort,
+                          leadingIcon: Icon(sort.icon),
                           child: Text(sort.label(context)),
                           onPressed: () {
                             ref
@@ -796,6 +795,9 @@ class _TabViewActionRow extends HookConsumerWidget {
                     onPressed: () async {
                       final range = await showDateRangePicker(
                         context: context,
+                        anchorPoint: preferredAnchorPoint(
+                          MediaQuery.of(context),
+                        ),
                         initialDateRange: filterOptions.dateRange,
                         firstDate: DateTime.now().subtract(
                           const Duration(days: 365),
@@ -822,12 +824,9 @@ class _TabViewActionRow extends HookConsumerWidget {
                     leadingIcon: const Icon(MdiIcons.clockOutline),
                     menuChildren: TabQuickInterval.values
                         .map(
-                          (interval) => MenuItemButton(
-                            leadingIcon: Icon(
-                              filterOptions.quickInterval == interval
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_unchecked,
-                            ),
+                          // Tapping the chosen one turns the filter off.
+                          (interval) => MenuChoiceItem(
+                            selected: filterOptions.quickInterval == interval,
                             child: Text(interval.label(context)),
                             onPressed: () {
                               ref
@@ -875,11 +874,12 @@ class _TabViewActionRow extends HookConsumerWidget {
             },
           ),
         const Spacer(),
-        MenuAnchor(
+        AppMenuAnchor(
           controller: viewModeMenuController,
           menuChildren: offeredTabsViewModes(treeShown: treeViewModeShown)
               .map(
-                (mode) => MenuItemButton(
+                (mode) => MenuChoiceItem(
+                  selected: mode == tabsViewMode,
                   leadingIcon: Icon(mode.icon),
                   child: Text(mode.label(context)),
                   onPressed: () {

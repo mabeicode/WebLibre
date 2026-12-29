@@ -29,7 +29,7 @@ import 'package:weblibre/features/geckoview/features/bookmarks/domain/utils/book
 import 'package:weblibre/features/geckoview/features/bookmarks/presentation/utils/bookmark_item_l10n.dart';
 import 'package:weblibre/features/geckoview/features/bookmarks/presentation/utils/bookmark_list_actions.dart';
 import 'package:weblibre/l10n/generated/app_localizations.dart';
-import 'package:weblibre/presentation/hooks/menu_controller.dart';
+import 'package:weblibre/presentation/widgets/app_menu.dart';
 
 /// One folder in the bookmark list. Tapping the row opens it; the chevron
 /// shows its contents inline instead; ⋮ holds the rest. Built-in folders can
@@ -48,6 +48,10 @@ class BookmarkFolderTile extends HookConsumerWidget {
   final VoidCallback onToggleSelected;
   final VoidCallback onToggleExpanded;
 
+  /// What a selection is dragged by, beside the checkbox; a blank of its size
+  /// on a row that has none while others do. Built-in folders show neither.
+  final Widget? dragHandle;
+
   const BookmarkFolderTile({
     super.key,
     required this.folder,
@@ -57,13 +61,12 @@ class BookmarkFolderTile extends HookConsumerWidget {
     required this.isExpanded,
     required this.onToggleSelected,
     required this.onToggleExpanded,
+    this.dragHandle,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final controller = useMenuController();
-    final menuCallbacks = useBackClosesMenu(controller);
     final isRoot = bookmarkRootIds.contains(folder.guid);
     final icon = Icon(isExpanded ? MdiIcons.folderOpen : MdiIcons.folder);
 
@@ -79,9 +82,15 @@ class BookmarkFolderTile extends HookConsumerWidget {
           title: Text(folder.displayTitle(context)),
           trailing: isRoot
               ? null
-              : Checkbox(
-                  value: isSelected,
-                  onChanged: (_) => onToggleSelected(),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ?dragHandle,
+                    Checkbox(
+                      value: isSelected,
+                      onChanged: (_) => onToggleSelected(),
+                    ),
+                  ],
                 ),
           onTap: isRoot ? null : onToggleSelected,
         ),
@@ -109,10 +118,7 @@ class BookmarkFolderTile extends HookConsumerWidget {
               onPressed: onToggleExpanded,
               icon: Icon(isExpanded ? Icons.expand_less : Icons.expand_more),
             ),
-            MenuAnchor(
-              controller: controller,
-              onOpen: menuCallbacks.onOpen,
-              onClose: menuCallbacks.onClose,
+            AppMenuAnchor(
               builder: (context, controller, child) => IconButton(
                 tooltip: l10n.bookmarks_tooltipEntryActions,
                 onPressed: () {

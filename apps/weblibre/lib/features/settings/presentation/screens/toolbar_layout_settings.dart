@@ -39,6 +39,7 @@ import 'package:weblibre/features/settings/presentation/widgets/toolbar_preview.
 import 'package:weblibre/features/user/data/models/general_settings.dart';
 import 'package:weblibre/features/user/domain/repositories/general_settings.dart';
 import 'package:weblibre/l10n/generated/app_localizations.dart';
+import 'package:weblibre/presentation/widgets/app_menu.dart';
 import 'package:weblibre/presentation/widgets/pointer_scrollable_sheet.dart';
 import 'package:weblibre/utils/ui_helper.dart';
 
@@ -109,9 +110,14 @@ final class ToolbarLayoutEditorViewState {
       copyWith(selectedPart: part, revealEditor: null);
 
   /// [part] open with its editor scrolled into view, for a "Customize …"
-  /// row.
+  /// row. The search bar is home's, so the preview goes there to show it.
   ToolbarLayoutEditorViewState openEditor(LayoutPart part) =>
-      select(part).copyWith(revealEditor: (part: part));
+      select(part).copyWith(
+        revealEditor: (part: part),
+        sampleState: part == LayoutPart.searchBar
+            ? PreviewSampleState.home
+            : sampleState,
+      );
 }
 
 class ToolbarLayoutSettingsScreen extends HookConsumerWidget {
@@ -641,6 +647,7 @@ class _PreviewWithSheet extends HookConsumerWidget {
           layout,
           device: previewWindow.size,
           availableWidth: constraints.maxWidth - _openPadding.horizontal,
+          part: part,
         );
         final stops = PartSheetStops.resolve(
           available: available,
@@ -964,7 +971,7 @@ class _MenuChip<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return MenuAnchor(
+    return AppMenuAnchor(
       menuChildren: [
         for (final value in values)
           _menuItem(theme, value, disabledReason?.call(value)),
@@ -999,9 +1006,9 @@ class _MenuChip<T> extends StatelessWidget {
   }
 
   Widget _menuItem(ThemeData theme, T value, String? reason) {
-    return MenuItemButton(
+    return MenuChoiceItem(
+      selected: value == selected,
       leadingIcon: Icon(icon(value)),
-      trailingIcon: value == selected ? const Icon(Icons.check) : null,
       onPressed: reason == null ? () => onSelected(value) : null,
       child: reason == null
           ? Text(label(value))

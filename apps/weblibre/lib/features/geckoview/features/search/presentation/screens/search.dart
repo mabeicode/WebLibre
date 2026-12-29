@@ -52,6 +52,7 @@ import 'package:weblibre/features/geckoview/features/search/domain/providers/sea
 import 'package:weblibre/features/geckoview/features/search/domain/providers/search_module_order.dart';
 import 'package:weblibre/features/geckoview/features/search/domain/providers/search_modules_view.dart';
 import 'package:weblibre/features/geckoview/features/search/domain/providers/search_source_policy.dart';
+import 'package:weblibre/features/geckoview/features/search/presentation/hooks/list_start.dart';
 import 'package:weblibre/features/geckoview/features/search/presentation/widgets/animated_tab_type_switcher.dart';
 import 'package:weblibre/features/geckoview/features/search/presentation/widgets/bottom_field_layout.dart';
 import 'package:weblibre/features/geckoview/features/search/presentation/widgets/clipboard_fill.dart';
@@ -281,9 +282,19 @@ class SearchScreen extends HookConsumerWidget {
       searchSourcePolicyProvider(privateMode: privateTabMode),
     );
 
+    // A private web search shows only on a screen opened for private tabs, or
+    // the one it was made on: its query and results outlive both. Switching
+    // the tab type here keeps what is on screen, to open a result in the other
+    // kind of tab.
+    final showsPrivateWebSearch = useRef(privateTabMode);
+    bool showsWebSearch(MetaSearchState state) =>
+        !state.isPrivate || showsPrivateWebSearch.value;
+
     final previousWebSearchQuery = ref.watch(
       metaSearchControllerProvider.select((s) {
-        if (s.status != WebSearchStatus.idle && s.query.isNotEmpty) {
+        if (s.status != WebSearchStatus.idle &&
+            s.query.isNotEmpty &&
+            showsWebSearch(s)) {
           return s.query;
         }
         return null;
@@ -309,13 +320,34 @@ class SearchScreen extends HookConsumerWidget {
     });
     final hasUserModifiedInput = useState(false);
     final isUrlInput = useState(false);
-    final isEditingAfterSearch = useState(false);
 
     // Holds the original URL when reverse bang-matching has swapped the
     // address-bar text for an extracted query. First tap of the clear button
     // restores this URL; a subsequent tap clears the field normally.
     final revertUrl = useState<String?>(null);
     final reverseMatchedQuery = useState<String?>(null);
+
+    // This screen's own bang state (see [InlineBang]).
+    final searchScreen = useMemoized(Object.new);
+
+    // Keeps the address bar's provider icon, and what the modules search for,
+    // in step with the bang in the field. Also for text the screen opens with
+    // (shared, selected on a page, scanned), which arrives as no change event.
+    // Submitting resolves again from the submitted text, so a lookup still in
+    // flight here can never decide where a search goes.
+    //
+    // Not on opening for the query of restored web search results: its bang
+    // was lifted out already, and a `!word` left in it is a search term.
+    useOnListenableChangeSelector(
+      searchTextController,
+      () => searchTextController.text,
+      () => unawaited(
+        ref
+            .read(inlineBangProvider(searchScreen).notifier)
+            .resolve(searchTextController.text),
+      ),
+      fireImmediately: initialSearchText != null,
+    );
 
     useOnListenableChangeSelector(
       searchTextController,
@@ -324,17 +356,12 @@ class SearchScreen extends HookConsumerWidget {
         final text = searchTextController.text;
         hasUserProvidedInput.value = text.isNotEmpty;
 
-        // Keeps the address bar's provider icon in step with a bang the user
-        // is typing. Submitting resolves again from the submitted text, so a
-        // lookup still in flight here can never decide where a search goes.
-        unawaited(ref.read(inlineBangProvider.notifier).resolve(text));
-
         final metaState = ref.read(metaSearchControllerProvider);
 
-        if (text.isEmpty && metaState.status != WebSearchStatus.idle) {
+        if (text.isEmpty &&
+            metaState.status != WebSearchStatus.idle &&
+            showsWebSearch(metaState)) {
           ref.read(metaSearchControllerProvider.notifier).reset();
-        } else if (metaState.status != WebSearchStatus.idle) {
-          isEditingAfterSearch.value = text != metaState.query;
         }
 
         if (startedWithUrl) {
@@ -345,16 +372,6 @@ class SearchScreen extends HookConsumerWidget {
             classifyAddressBarInput(text) is NavigateInputClassification;
       },
     );
-
-    // Keep isEditingAfterSearch in sync when meta search state changes
-    // (e.g. after submit/ready transitions), not just on text changes.
-    ref.listen(metaSearchControllerProvider, (_, next) {
-      if (next.status == WebSearchStatus.idle) {
-        isEditingAfterSearch.value = false;
-      } else {
-        isEditingAfterSearch.value = searchTextController.text != next.query;
-      }
-    });
 
     final showNoInputSections =
         (startedWithUrl && !hasUserModifiedInput.value) ||
@@ -539,14 +556,39 @@ class SearchScreen extends HookConsumerWidget {
 
     // A bang written into the field beats a chip: it is the more explicit and
     // more recent statement of where this one search should go.
-    final inlineBang = ref.watch(inlineBangProvider);
+    final inlineBang = ref.watch(inlineBangProvider(searchScreen));
 
-    final activeBang = inlineBang?.bang ?? selectedBang ?? defaultSearchBang;
+    // Opened for no text of its own, back from a result say, the screen goes
+    // on with the last web search. That one is WebLibre search's whichever
+    // provider is the default, for as long as the field holds it: another
+    // query goes to the default again.
+    final restoredWebSearch = useMemoized(
+      () => initialSearchText == null ? previousWebSearchQuery : null,
+    );
+    final holdsRestoredWebSearch = useListenableSelector(
+      searchTextController,
+      () =>
+          restoredWebSearch != null &&
+          restoredWebSearch == previousWebSearchQuery &&
+          restoredWebSearch == searchTextController.text.trim(),
+    );
+    final webSearchBang = ref.watch(
+      bangDataProvider(webSearchBangKey).select((value) => value.value),
+    );
+    final restoredBang =
+        holdsRestoredWebSearch &&
+            settings.defaultSearchProvider != webSearchBangKey
+        ? webSearchBang
+        : null;
+
+    final activeBang =
+        inlineBang?.bang ?? selectedBang ?? restoredBang ?? defaultSearchBang;
 
     // The user named a provider for this search instead of falling back to the
     // default. That drives the field's provider icon, and it also settles what
     // enter means: search with that provider, not open the completed URL.
-    final showBangIcon = inlineBang != null || selectedBang != null;
+    final showBangIcon =
+        inlineBang != null || selectedBang != null || restoredBang != null;
 
     // A picked provider belongs to this visit to the search screen, results
     // included. Kept past it, the chip silently routes every later search.
@@ -787,10 +829,12 @@ class SearchScreen extends HookConsumerWidget {
 
       if (isWebSearchBang(bang)) {
         final settings = ref.read(webSearchSettingsControllerProvider);
+        if (privateTabMode) showsPrivateWebSearch.value = true;
         await ref
             .read(metaSearchControllerProvider.notifier)
             .submit(
               query,
+              isPrivate: privateTabMode,
               mode: settings.searchMode,
               language: settings.language,
               region: settings.region,
@@ -809,7 +853,9 @@ class SearchScreen extends HookConsumerWidget {
       }
 
       // Suggestion rows carry the typed text forward verbatim, bang and all.
-      final inline = await ref.read(inlineBangProvider.notifier).resolve(query);
+      final inline = await ref
+          .read(inlineBangProvider(searchScreen).notifier)
+          .resolve(query);
       final bang = inline?.bang ?? activeBang;
 
       if (bang == null) {
@@ -878,8 +924,8 @@ class SearchScreen extends HookConsumerWidget {
           autoSubmittedInitialSearch.value ||
           initialSearchText == null ||
           initialSearchText!.trim().isEmpty ||
-          activeBang == null ||
-          !isWebSearchBang(activeBang)) {
+          // The provider for text without a bang has yet to load.
+          activeBang == null) {
         return null;
       }
 
@@ -891,13 +937,32 @@ class SearchScreen extends HookConsumerWidget {
       return null;
     }, [autoSubmitSearch, initialSearchText, activeBang]);
 
-    final metaSearchActive = ref.watch(
+    // The query the web search results at hand are for, null without any.
+    final webSearchQuery = ref.watch(
       metaSearchControllerProvider.select(
-        (s) => s.status != WebSearchStatus.idle || s.query.isNotEmpty,
+        (s) =>
+            (s.status != WebSearchStatus.idle || s.query.isNotEmpty) &&
+                showsWebSearch(s)
+            ? s.query
+            : null,
       ),
     );
+    // They outlive the search and this screen, so they are shown only while
+    // the field still asks for them: not for another query being typed, or
+    // passed in, which gets the suggestions until it is submitted.
+    final resultsMatchField = useListenableSelector(searchTextController, () {
+      final text = searchTextController.text;
+      final query = inlineBang == null ? text : parseBangInput(text).query;
+      return query.trim() == webSearchQuery;
+    });
+    // Restored ones need not wait for a provider to load, which would show,
+    // and send, their query as one being typed.
     final showWebSearchResults =
-        isWebSearchBang(activeBang) && metaSearchActive;
+        (isWebSearchBang(activeBang) ||
+            (holdsRestoredWebSearch &&
+                inlineBang == null &&
+                selectedBang == null)) &&
+        resultsMatchField;
 
     // By default the field follows the tab bar, so the input opens where the
     // user just tapped (see [SearchFieldPlacement]). At the bottom, the list
@@ -915,15 +980,17 @@ class SearchScreen extends HookConsumerWidget {
     // instead of jumping back to the top. The offset provider is reset on
     // every fresh submit/reset of the web search controller.
     final scrollController = useScrollController(
-      initialScrollOffset: ref.read(webSearchScrollOffsetProvider),
+      initialScrollOffset: showWebSearchResults
+          ? ref.read(webSearchScrollOffsetProvider)
+          : 0,
     );
-    final reverseListRef = useRef(reverseList);
-    reverseListRef.value = reverseList;
+    final showWebSearchResultsRef = useRef(showWebSearchResults);
+    showWebSearchResultsRef.value = showWebSearchResults;
     useEffect(() {
       void listener() {
-        // A reversed offset counts from the bottom; it is not a place in the
-        // results and must not be restored as one.
-        if (scrollController.hasClients && !reverseListRef.value) {
+        // An offset in the suggestions or the new-tab page is not a place in
+        // the results and must not be restored as one.
+        if (scrollController.hasClients && showWebSearchResultsRef.value) {
           ref
               .read(webSearchScrollOffsetProvider.notifier)
               .update(scrollController.offset);
@@ -934,18 +1001,6 @@ class SearchScreen extends HookConsumerWidget {
       return () => scrollController.removeListener(listener);
     }, [scrollController]);
 
-    // Flipping the direction keeps the pixel offset, which then means a
-    // place measured from the other end. Start the new list at its beginning.
-    final previousReverseList = useRef(reverseList);
-    useEffect(() {
-      if (previousReverseList.value == reverseList) return null;
-      previousReverseList.value = reverseList;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (scrollController.hasClients) scrollController.jumpTo(0);
-      });
-      return null;
-    }, [reverseList]);
-
     // The screen is two surfaces in one: before anything is typed it is the
     // new-tab page, afterwards it is the search results page. They are mutually
     // exclusive, so a single scope covers both.
@@ -953,7 +1008,22 @@ class SearchScreen extends HookConsumerWidget {
         ? ModuleSurface.newTab
         : ModuleSurface.search;
 
+    // With the field at the bottom, the new-tab page, the suggestions and the
+    // web results take turns in one scroll view, and an offset in one is no
+    // place in the next: the direction may flip, and the new-tab page may have
+    // landed far from the field. With it at the top, the results and what is
+    // shown while they are edited still do. The results go on where they were
+    // left.
+    useListStart(
+      scrollController,
+      reverseList ? activeSurface : showWebSearchResults,
+      start: showWebSearchResults ? ref.read(webSearchScrollOffsetProvider) : 0,
+    );
+
     final reorderActive = ref.watch(searchReorderModeProvider(activeSurface));
+    final shortcutsReorderActive = ref.watch(
+      topSitesReorderModeProvider(activeSurface),
+    );
 
     /// Shows an open tab picked here: beside the source in picker mode,
     /// otherwise on its own.
@@ -968,6 +1038,16 @@ class SearchScreen extends HookConsumerWidget {
       }
       await ref.read(tabRepositoryProvider.notifier).selectTab(tabId);
     }
+
+    // Text submitted by itself is not being searched for by typing: nobody
+    // picks from suggestions, so the suggestion provider is not told it. Once
+    // edited, the text is the user's as any other.
+    final submittedByItself = useListenableSelector(
+      searchTextController,
+      () => autoSubmitSearch && searchTextController.text == initialSearchText,
+    );
+    final fetchRemoteSuggestions =
+        sourcePolicy.remoteSuggestions && !submittedByItself;
 
     final moduleCallbacks = ModuleSurfaceCallbacks(
       onUriSelected: openUriInTab,
@@ -1001,10 +1081,11 @@ class SearchScreen extends HookConsumerWidget {
       SearchModuleType.searchSuggestions: SearchTermSuggestionsSection(
         // Remounted when the policy flips, so switching to a private tab
         // cannot leave the regular section's provider subscription behind.
-        key: ValueKey(sourcePolicy.remoteSuggestions),
+        key: ValueKey(fetchRemoteSuggestions),
+        searchScreen: searchScreen,
         searchTextController: searchTextController,
         submitSearch: submitSearch,
-        fetchRemoteSuggestions: sourcePolicy.remoteSuggestions,
+        fetchRemoteSuggestions: fetchRemoteSuggestions,
       ),
       SearchModuleType.tabs: TabSearch(
         searchTextListenable: sampledQueryText,
@@ -1215,11 +1296,20 @@ class SearchScreen extends HookConsumerWidget {
           case NavigateInputClassification(:final uri):
             await openUriInTab(uri);
           case SearchInputClassification(:final query):
+            // A completion taken with enter is submitted without having been
+            // put into the field, which the results are matched to.
+            if (searchTextController.text != value) {
+              searchTextController.value = TextEditingValue(
+                text: value,
+                selection: TextSelection.collapsed(offset: value.length),
+              );
+            }
+
             // Resolved from the submitted text rather than the
             // provider's state so a lookup still in flight for
             // the last keystroke cannot misroute the search.
             final inline = await ref
-                .read(inlineBangProvider.notifier)
+                .read(inlineBangProvider(searchScreen).notifier)
                 .resolve(query);
 
             // Read from both providers - use site if set, otherwise global
@@ -1233,6 +1323,7 @@ class SearchScreen extends HookConsumerWidget {
                 inline?.bang ??
                 siteBang ??
                 globalBang ??
+                restoredBang ??
                 await ref.read(defaultSearchBangProvider.future);
 
             if (bang == null) return;
@@ -1240,11 +1331,8 @@ class SearchScreen extends HookConsumerWidget {
             // `!g` on its own carries no query, which every
             // bang already reads as "open the site itself".
             final uri = await resolveSearchUri(bang, inline?.query ?? query);
-            if (uri == null) {
-              // Web search dispatched in-app; reset edit state.
-              isEditingAfterSearch.value = false;
-              return;
-            }
+            // Null: a web search, dispatched in-app.
+            if (uri == null) return;
             await openUriInTab(uri);
           case InvalidInputClassification():
             if (context.mounted) {
@@ -1254,10 +1342,6 @@ class SearchScreen extends HookConsumerWidget {
       },
       activeBang: activeBang,
       showSuggestions: true,
-    );
-
-    final clipboardFillLink = ClipboardFillLink(
-      controller: searchTextController,
     );
 
     final scrollView = CustomScrollView(
@@ -1287,9 +1371,13 @@ class SearchScreen extends HookConsumerWidget {
             ),
           ),
         // In a reversed list the first sliver sits right above the field, so
-        // the prompt stays beside it there too. It scrolls rather than joining
-        // the bottom bar: a short window would not fit it next to the field.
-        SliverToBoxAdapter(child: clipboardFillLink),
+        // the prompt stays beside it there too. It is pinned there because the
+        // page may open away from the field, and part of the list rather than
+        // of the bottom bar because a short window would not fit it.
+        SliverClipboardFillLink(
+          controller: searchTextController,
+          pinned: reverseList,
+        ),
         // Next to the clipboard prompt, so a reversed list keeps it close to
         // the field as well.
         if (isWebSearchBang(activeBang))
@@ -1373,13 +1461,16 @@ class SearchScreen extends HookConsumerWidget {
           child: scrollView,
         );
 
-    // Arranging this surface's sections is a mode on top of the screen, not a
-    // route, so back leaves the arrangement before it leaves the screen — the
-    // same ladder the "Done" button offers.
+    // Arranging this surface's sections or shortcuts is a mode on top of the
+    // screen, not a route, so back leaves the arrangement before it leaves the
+    // screen — the same ladder the "Done" button offers.
     return PopScope(
-      canPop: !reorderActive,
+      canPop: !reorderActive && !shortcutsReorderActive,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        ref
+            .read(topSitesReorderModeProvider(activeSurface).notifier)
+            .deactivate();
         ref
             .read(searchReorderModeProvider(activeSurface).notifier)
             .deactivate();

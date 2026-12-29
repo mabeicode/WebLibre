@@ -68,6 +68,7 @@ import 'package:weblibre/features/user/data/models/general_settings.dart';
 import 'package:weblibre/features/user/domain/repositories/general_settings.dart';
 import 'package:weblibre/l10n/generated/app_localizations.dart';
 import 'package:weblibre/presentation/hooks/menu_controller.dart';
+import 'package:weblibre/presentation/widgets/app_menu.dart';
 import 'package:weblibre/presentation/widgets/website_feed_menu_button.dart';
 import 'package:weblibre/utils/ui_helper.dart' as ui_helper;
 
@@ -132,7 +133,7 @@ class TabMenu extends HookConsumerWidget {
     final tabHasContainer = containerWayOut.inContainer;
     final tabSiteAssigned = containerWayOut.siteAssigned;
 
-    return MenuAnchor(
+    return AppMenuAnchor(
       controller: controller,
       onClose: () {
         showFeeds.value = false;
@@ -601,7 +602,13 @@ class TabMenu extends HookConsumerWidget {
         ),
         // The actions run with this widget's context and ref: a menu item's
         // onPressed fires after the menu closed and unmounted the item.
-        if (enableSplitView)
+        if (enableSplitView) ...[
+          _ShowBothSplitPagesMenuItem(
+            tabId: selectedTabId,
+            onShowBoth: () async {
+              await showBothSplitPages(context, ref.read, selectedTabId);
+            },
+          ),
           _SplitViewMenuItem(
             tabId: selectedTabId,
             onEnd: () => ref.read(splitViewControllerProvider.notifier).end(),
@@ -612,6 +619,7 @@ class TabMenu extends HookConsumerWidget {
               await showBesideCurrentTab(context, ref.read, selectedTabId);
             },
           ),
+        ],
         if (enableCloseTab)
           _CloseTabMenuItem(
             tabId: selectedTabId,
@@ -642,6 +650,36 @@ class TabMenu extends HookConsumerWidget {
   }
 }
 
+/// "Show both" for a tab whose split shows only one page. The divider, the
+/// usual way to the split controls, is off screen then.
+///
+/// Like [_SplitViewMenuItem] it leaves the action to [TabMenu].
+class _ShowBothSplitPagesMenuItem extends ConsumerWidget {
+  final String tabId;
+  final VoidCallback onShowBoth;
+
+  const _ShowBothSplitPagesMenuItem({
+    required this.tabId,
+    required this.onShowBoth,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showsOnePage = ref.watch(
+      splitPairShownProvider.select(
+        (pair) => pair != null && pair.contains(tabId) && pair.focusedOnly,
+      ),
+    );
+    if (!showsOnePage) return const SizedBox.shrink();
+
+    return MenuItemButton(
+      onPressed: onShowBoth,
+      leadingIcon: const Icon(MdiIcons.viewSplitVertical),
+      child: Text(AppLocalizations.of(context).splitView_showBothPages),
+    );
+  }
+}
+
 /// Split view for the tab this menu is for: end the split it is in, split the
 /// current tab with another one, or show this tab beside the current one.
 ///
@@ -668,7 +706,9 @@ class _SplitViewMenuItem extends ConsumerWidget {
         (settings) => settings.isFeatureShown(FeatureId.tabsSplitView),
       ),
     );
-    final isMember = ref.watch(isSplitMemberProvider(tabId));
+    final isMember = ref.watch(
+      splitPairShownProvider.select((pair) => pair?.contains(tabId) ?? false),
+    );
     final currentTabId = ref.watch(selectedTabProvider);
     final thisMode = ref.watch(
       tabStateProvider(tabId).select((s) => s?.tabMode),

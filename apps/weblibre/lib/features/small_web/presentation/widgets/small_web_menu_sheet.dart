@@ -35,6 +35,7 @@ import 'package:weblibre/features/small_web/presentation/widgets/small_web_histo
 import 'package:weblibre/features/small_web/presentation/widgets/small_web_mode_chips.dart';
 import 'package:weblibre/features/small_web/presentation/widgets/wander_console_sheet.dart';
 import 'package:weblibre/l10n/generated/app_localizations.dart';
+import 'package:weblibre/presentation/widgets/app_menu.dart';
 import 'package:weblibre/presentation/widgets/browser_sheet_surface.dart';
 import 'package:weblibre/presentation/widgets/failure_widget.dart';
 import 'package:weblibre/presentation/widgets/pointer_scrollable_sheet.dart';
@@ -161,7 +162,7 @@ class _SourceKindChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return MenuAnchor(
+    return AppMenuAnchor(
       builder: (context, controller, _) => InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: () => controller.isOpen ? controller.close() : controller.open(),
@@ -180,12 +181,10 @@ class _SourceKindChip extends StatelessWidget {
       ),
       menuChildren: [
         for (final kind in SmallWebSourceKind.values)
-          MenuItemButton(
+          MenuChoiceItem(
+            selected: kind == sourceKind,
             onPressed: () => onChanged(kind),
             leadingIcon: Icon(kind.icon, size: 20),
-            trailingIcon: kind == sourceKind
-                ? Icon(Icons.check, size: 20, color: colorScheme.primary)
-                : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

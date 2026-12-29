@@ -25,6 +25,7 @@ import 'package:flutter_mozilla_components/flutter_mozilla_components.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:weblibre/core/design/app_colors.dart';
+import 'package:weblibre/core/design/display_features.dart';
 import 'package:weblibre/core/logger.dart';
 import 'package:weblibre/core/routing/routes.dart';
 import 'package:weblibre/domain/feature_policy/feature_policy.dart';
@@ -61,6 +62,7 @@ import 'package:weblibre/features/geckoview/features/tabs/utils/background_tab_o
 import 'package:weblibre/features/user/domain/repositories/general_settings.dart';
 import 'package:weblibre/l10n/generated/app_localizations.dart';
 import 'package:weblibre/presentation/hooks/menu_controller.dart';
+import 'package:weblibre/presentation/widgets/app_menu.dart';
 import 'package:weblibre/utils/ui_helper.dart' as ui_helper;
 
 /// Context menu for a container, mirroring [TabMenu] for tabs.
@@ -221,7 +223,7 @@ class ContainerMenu extends HookConsumerWidget {
         clearDataContextId != null ||
         enableEdit && container != null;
 
-    return MenuAnchor(
+    return AppMenuAnchor(
       controller: controller,
       consumeOutsideTap: true,
       builder: builder,
@@ -686,6 +688,7 @@ Future<void> _editAssignedSites(
 ) async {
   final result = await showDialog<Set<Uri>>(
     context: context,
+    anchorPoint: preferredAnchorPoint(MediaQuery.of(context)),
     builder: (context) => ContainerSitesScreen(
       initialSites: container.metadata.assignedSites?.toSet() ?? {},
     ),

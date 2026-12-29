@@ -2704,9 +2704,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get bookmarks_tooltipOpenInBackground => 'Open in background';
-
-  @override
   String get bookmarks_tooltipMoveSelected => 'Move selected';
 
   @override
@@ -3265,7 +3262,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bookmarks_folderDeleted => 'Folder deleted';
 
   @override
-  String get bookmarks_tooltipSelectAll => 'Select all';
+  String get bookmarks_actionSelectAll => 'Select All';
 
   @override
   String get bookmarks_actionOpenInPrivateTab => 'Open in Private Tab';
@@ -6835,7 +6832,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get splitView_pickerTitle => 'Show beside';
 
   @override
-  String get splitView_memberMark => 'In split view';
+  String get splitView_memberMarkLeft => 'In split view, left page';
+
+  @override
+  String get splitView_memberMarkRight => 'In split view, right page';
+
+  @override
+  String get splitView_memberMarkTop => 'In split view, top page';
+
+  @override
+  String get splitView_memberMarkBottom => 'In split view, bottom page';
 
   @override
   String get splitView_replaceTitle => 'Replace other page';
@@ -7054,6 +7060,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabs_siteAssignmentsTitle => 'Site Assignments';
 
   @override
+  String tabs_containerColorLabel(int number, int count) {
+    return 'Color $number of $count';
+  }
+
+  @override
   String get tabs_addSiteLabel => 'Add site';
 
   @override
@@ -7192,9 +7203,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tabs_sectionAssignments => 'Assignments';
-
-  @override
-  String get tabs_assignedSites => 'Assigned Sites';
 
   @override
   String tabs_assignedSitesCount(int count) {
@@ -7834,6 +7842,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your settings stay as they are unless you change them here.';
 
   @override
+  String get onboarding_appLanguageTitle => 'App language';
+
+  @override
   String get onboarding_eulaAcceptance =>
       'I have read and accept the <eula>EULA</eula> and <privacy>Privacy Policy</privacy>.';
 
@@ -7907,6 +7918,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get onboarding_privacyBrowserLanguagesSubtitle =>
       'Which languages websites should show you';
+
+  @override
+  String get onboarding_websiteIconsTitle => 'Website icons';
+
+  @override
+  String get onboarding_browsingDataTitle => 'Browsing data';
 
   @override
   String get onboarding_severalLanguagesTitle => 'Several languages set';
@@ -8067,15 +8084,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Websites ask before local connections';
 
   @override
-  String onboarding_yourSetupHistoryRetention(int days) {
-    String _temp0 = intl.Intl.pluralLogic(
-      days,
-      locale: localeName,
-      other: '$days days',
-      one: '1 day',
-    );
-    return 'History is kept for $_temp0';
-  }
+  String get onboarding_yourSetupDeleteOnQuit =>
+      'Selected browsing data is deleted when you quit';
+
+  @override
+  String get onboarding_yourSetupDeleteOnQuitAndStart =>
+      'Selected browsing data is deleted when you quit and on every start';
+
+  @override
+  String get onboarding_yourSetupHistoryNoLimit =>
+      'History is kept without a time limit';
 
   @override
   String get onboarding_yourSetupHiddenForNowTitle => 'Hidden for now';
@@ -8188,9 +8206,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboarding_tabBarPositionTitle => 'Tab bar position';
 
   @override
-  String get onboarding_yourChoicesSuggestionsOff => 'Off';
-
-  @override
   String get onboarding_yourSetupOnDoneTitle => 'Turned on when you tap Done';
 
   @override
@@ -8199,7 +8214,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboarding_privacySecurityRowSubtitle =>
-      'Local connections, fingerprinting, Secure DNS and website languages';
+      'Secure DNS, fingerprinting, browsing data, website icons and more';
 
   @override
   String get onboarding_addToSetupTitle => 'Add to your setup';
@@ -9573,6 +9588,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settings_errorLogsTitle => 'Error Logs';
 
   @override
+  String get settings_logLevelTrace => 'Trace';
+
+  @override
+  String get settings_logLevelDebug => 'Debug';
+
+  @override
+  String get settings_logLevelInfo => 'Info';
+
+  @override
+  String get settings_logLevelWarning => 'Warning';
+
+  @override
+  String get settings_logLevelError => 'Error';
+
+  @override
+  String get settings_logLevelFatal => 'Fatal';
+
+  @override
   String get settings_errorLogsKeywords => 'logs';
 
   @override
@@ -10311,9 +10344,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Browse installed, disabled, available, and unsupported extensions';
 
   @override
-  String get settings_customCollectionTitle => 'Custom Collection';
-
-  @override
   String get settings_customCollectionKeywords => 'addons';
 
   @override
@@ -10552,7 +10582,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings_homeSearchBarTabBarDescription =>
-      'The tab bar\'s address field, with QR and voice search';
+      'The tab bar\'s address field';
 
   @override
   String get settings_generalTitle => 'General';
@@ -11019,7 +11049,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings_indexHomeSearchBarPlacementKeywords =>
-      'search, bar, position, address, url, top, bottom, tab bar, home';
+      'search, bar, position, address, url, top, bottom, tab bar, home, layout';
 
   @override
   String get settings_indexHomeSearchBarPlacementSubtitle =>
@@ -11712,9 +11742,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Known trackers can\'t connect to apps on this device or to devices on your network';
 
   @override
-  String get settings_transferTitle => 'Export & Import';
-
-  @override
   String get settings_transferChangeExportFolder => 'Change export folder';
 
   @override
@@ -12151,6 +12178,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settings_searchSectionBangShortcutsKeywords => 'bangs';
 
   @override
+  String get settings_searchBarSectionTitle => 'Search Bar';
+
+  @override
+  String get settings_customizeSearchBarButtons =>
+      'Customize Search Bar Buttons';
+
+  @override
+  String get settings_customizeSearchBarButtonsKeywords =>
+      'microphone, mic, voice, dictation, speech, qr, barcode, camera, scan, icons, hide, remove, reorder';
+
+  @override
+  String get settings_customizeSearchBarButtonsSubtitle =>
+      'Choose and order the buttons shown in search bars';
+
+  @override
+  String get settings_searchBarButtonsHint =>
+      'Drag to reorder. Switch a button off to remove it from every search bar. Toolbar buttons are set up separately.';
+
+  @override
   String get settings_searchSectionHistorySuggestionsTitle =>
       'History & Suggestions';
 
@@ -12342,9 +12388,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settings_indexOnDeviceAiSubtitle =>
       'Local AI features including topic and tab suggestions';
-
-  @override
-  String get settings_ublockListsTitle => 'uBlock Filter Lists';
 
   @override
   String get settings_ublockListsSearchHint =>

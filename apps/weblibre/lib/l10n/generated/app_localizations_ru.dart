@@ -2766,9 +2766,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get bookmarks_tooltipOpenInBackground => 'Открыть в фоне';
-
-  @override
   String get bookmarks_tooltipMoveSelected => 'Переместить выбранное';
 
   @override
@@ -3383,7 +3380,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get bookmarks_folderDeleted => 'Папка удалена';
 
   @override
-  String get bookmarks_tooltipSelectAll => 'Выбрать все';
+  String get bookmarks_actionSelectAll => 'Выбрать все';
 
   @override
   String get bookmarks_actionOpenInPrivateTab => 'Открыть в приватной вкладке';
@@ -7076,7 +7073,19 @@ class AppLocalizationsRu extends AppLocalizations {
   String get splitView_pickerTitle => 'Показать рядом';
 
   @override
-  String get splitView_memberMark => 'В разделённом экране';
+  String get splitView_memberMarkLeft => 'В разделённом экране, левая страница';
+
+  @override
+  String get splitView_memberMarkRight =>
+      'В разделённом экране, правая страница';
+
+  @override
+  String get splitView_memberMarkTop =>
+      'В разделённом экране, верхняя страница';
+
+  @override
+  String get splitView_memberMarkBottom =>
+      'В разделённом экране, нижняя страница';
 
   @override
   String get splitView_replaceTitle => 'Заменить другую страницу';
@@ -7306,6 +7315,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get tabs_siteAssignmentsTitle => 'Привязка сайтов';
 
   @override
+  String tabs_containerColorLabel(int number, int count) {
+    return 'Цвет $number из $count';
+  }
+
+  @override
   String get tabs_addSiteLabel => 'Добавить сайт';
 
   @override
@@ -7443,9 +7457,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get tabs_sectionAssignments => 'Привязки';
-
-  @override
-  String get tabs_assignedSites => 'Привязанные сайты';
 
   @override
   String tabs_assignedSitesCount(int count) {
@@ -8110,6 +8121,9 @@ class AppLocalizationsRu extends AppLocalizations {
       'Ваши настройки останутся прежними, если вы не измените их здесь.';
 
   @override
+  String get onboarding_appLanguageTitle => 'Язык приложения';
+
+  @override
   String get onboarding_eulaAcceptance =>
       'Я ознакомлен(а) с <eula>лицензионным соглашением</eula> и <privacy>политикой конфиденциальности</privacy> и принимаю их.';
 
@@ -8185,6 +8199,12 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get onboarding_privacyBrowserLanguagesSubtitle =>
       'На каких языках сайтам показывать содержимое';
+
+  @override
+  String get onboarding_websiteIconsTitle => 'Значки сайтов';
+
+  @override
+  String get onboarding_browsingDataTitle => 'Данные просмотра';
 
   @override
   String get onboarding_severalLanguagesTitle => 'Выбрано несколько языков';
@@ -8350,17 +8370,16 @@ class AppLocalizationsRu extends AppLocalizations {
       'Сайты спрашивают перед локальными подключениями';
 
   @override
-  String onboarding_yourSetupHistoryRetention(int days) {
-    String _temp0 = intl.Intl.pluralLogic(
-      days,
-      locale: localeName,
-      other: '$days дня',
-      many: '$days дней',
-      few: '$days дня',
-      one: '$days день',
-    );
-    return 'История хранится $_temp0';
-  }
+  String get onboarding_yourSetupDeleteOnQuit =>
+      'Выбранные данные просмотра удаляются при выходе';
+
+  @override
+  String get onboarding_yourSetupDeleteOnQuitAndStart =>
+      'Выбранные данные просмотра удаляются при выходе и при каждом запуске';
+
+  @override
+  String get onboarding_yourSetupHistoryNoLimit =>
+      'История хранится без ограничения по времени';
 
   @override
   String get onboarding_yourSetupHiddenForNowTitle => 'Пока скрыто';
@@ -8476,9 +8495,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get onboarding_tabBarPositionTitle => 'Положение панели вкладок';
 
   @override
-  String get onboarding_yourChoicesSuggestionsOff => 'Выключены';
-
-  @override
   String get onboarding_yourSetupOnDoneTitle =>
       'Включится после нажатия «Готово»';
 
@@ -8488,7 +8504,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboarding_privacySecurityRowSubtitle =>
-      'Локальные подключения, цифровые отпечатки, безопасный DNS и языки для сайтов';
+      'Безопасный DNS, цифровые отпечатки, данные просмотра, значки сайтов и другое';
 
   @override
   String get onboarding_addToSetupTitle => 'Добавить к вашим настройкам';
@@ -9916,6 +9932,24 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settings_errorLogsTitle => 'Журналы ошибок';
 
   @override
+  String get settings_logLevelTrace => 'Трассировка';
+
+  @override
+  String get settings_logLevelDebug => 'Отладка';
+
+  @override
+  String get settings_logLevelInfo => 'Информация';
+
+  @override
+  String get settings_logLevelWarning => 'Предупреждение';
+
+  @override
+  String get settings_logLevelError => 'Ошибка';
+
+  @override
+  String get settings_logLevelFatal => 'Критическая ошибка';
+
+  @override
   String get settings_errorLogsKeywords => 'журналы, логи';
 
   @override
@@ -10683,9 +10717,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Установленные, отключённые, доступные и неподдерживаемые расширения';
 
   @override
-  String get settings_customCollectionTitle => 'Своя коллекция';
-
-  @override
   String get settings_customCollectionKeywords => 'дополнения, addons';
 
   @override
@@ -10930,7 +10961,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settings_homeSearchBarTabBarDescription =>
-      'Адресная строка панели вкладок с QR- и голосовым поиском';
+      'Адресная строка панели вкладок';
 
   @override
   String get settings_generalTitle => 'Общие';
@@ -11398,7 +11429,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settings_indexHomeSearchBarPlacementKeywords =>
-      'поиск, строка, положение, адрес, url, вверху, внизу, панель вкладок, домашняя';
+      'поиск, строка, положение, адрес, url, вверху, внизу, панель вкладок, домашняя, макет';
 
   @override
   String get settings_indexHomeSearchBarPlacementSubtitle =>
@@ -12113,9 +12144,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Известные трекеры не могут подключаться к приложениям на этом устройстве или к устройствам в вашей сети';
 
   @override
-  String get settings_transferTitle => 'Экспорт и импорт';
-
-  @override
   String get settings_transferChangeExportFolder => 'Изменить папку экспорта';
 
   @override
@@ -12557,6 +12585,25 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settings_searchSectionBangShortcutsKeywords => 'бэнги, bangs';
 
   @override
+  String get settings_searchBarSectionTitle => 'Строка поиска';
+
+  @override
+  String get settings_customizeSearchBarButtons =>
+      'Настроить кнопки строки поиска';
+
+  @override
+  String get settings_customizeSearchBarButtonsKeywords =>
+      'микрофон, голос, диктовка, речь, qr, штрихкод, камера, сканировать, значки, скрыть, убрать, порядок';
+
+  @override
+  String get settings_customizeSearchBarButtonsSubtitle =>
+      'Выберите, какие кнопки показывать в строках поиска и в каком порядке';
+
+  @override
+  String get settings_searchBarButtonsHint =>
+      'Перетаскивайте, чтобы изменить порядок. Выключите кнопку, чтобы убрать её из всех строк поиска. Кнопки панели инструментов настраиваются отдельно.';
+
+  @override
   String get settings_searchSectionHistorySuggestionsTitle =>
       'История и подсказки';
 
@@ -12755,9 +12802,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get settings_indexOnDeviceAiSubtitle =>
       'Локальные функции ИИ, включая предложения тем и вкладок';
-
-  @override
-  String get settings_ublockListsTitle => 'Списки фильтров uBlock';
 
   @override
   String get settings_ublockListsSearchHint =>

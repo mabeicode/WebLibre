@@ -2763,9 +2763,6 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get bookmarks_tooltipOpenInBackground => 'Im Hintergrund öffnen';
-
-  @override
   String get bookmarks_tooltipMoveSelected => 'Auswahl verschieben';
 
   @override
@@ -3331,7 +3328,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get bookmarks_folderDeleted => 'Ordner gelöscht';
 
   @override
-  String get bookmarks_tooltipSelectAll => 'Alle auswählen';
+  String get bookmarks_actionSelectAll => 'Alle auswählen';
 
   @override
   String get bookmarks_actionOpenInPrivateTab => 'In privatem Tab öffnen';
@@ -6980,7 +6977,16 @@ class AppLocalizationsDe extends AppLocalizations {
   String get splitView_pickerTitle => 'Daneben anzeigen';
 
   @override
-  String get splitView_memberMark => 'In geteilter Ansicht';
+  String get splitView_memberMarkLeft => 'In geteilter Ansicht, linke Seite';
+
+  @override
+  String get splitView_memberMarkRight => 'In geteilter Ansicht, rechte Seite';
+
+  @override
+  String get splitView_memberMarkTop => 'In geteilter Ansicht, obere Seite';
+
+  @override
+  String get splitView_memberMarkBottom => 'In geteilter Ansicht, untere Seite';
 
   @override
   String get splitView_replaceTitle => 'Andere Seite ersetzen';
@@ -7205,6 +7211,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get tabs_siteAssignmentsTitle => 'Website-Zuordnungen';
 
   @override
+  String tabs_containerColorLabel(int number, int count) {
+    return 'Farbe $number von $count';
+  }
+
+  @override
   String get tabs_addSiteLabel => 'Website hinzufügen';
 
   @override
@@ -7343,9 +7354,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get tabs_sectionAssignments => 'Zuordnungen';
-
-  @override
-  String get tabs_assignedSites => 'Zugeordnete Websites';
 
   @override
   String tabs_assignedSitesCount(int count) {
@@ -7997,6 +8005,9 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Einstellungen bleiben, wie sie sind, solange sie hier nicht geändert werden.';
 
   @override
+  String get onboarding_appLanguageTitle => 'App-Sprache';
+
+  @override
   String get onboarding_eulaAcceptance =>
       'Ich habe die <eula>EULA</eula> und die <privacy>Datenschutzerklärung</privacy> gelesen und akzeptiere sie.';
 
@@ -8070,6 +8081,12 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get onboarding_privacyBrowserLanguagesSubtitle =>
       'In welchen Sprachen Websites angezeigt werden sollen';
+
+  @override
+  String get onboarding_websiteIconsTitle => 'Website-Symbole';
+
+  @override
+  String get onboarding_browsingDataTitle => 'Browserdaten';
 
   @override
   String get onboarding_severalLanguagesTitle => 'Mehrere Sprachen eingestellt';
@@ -8232,15 +8249,16 @@ class AppLocalizationsDe extends AppLocalizations {
       'Websites fragen vor lokalen Verbindungen';
 
   @override
-  String onboarding_yourSetupHistoryRetention(int days) {
-    String _temp0 = intl.Intl.pluralLogic(
-      days,
-      locale: localeName,
-      other: '$days Tage',
-      one: '1 Tag',
-    );
-    return 'Der Verlauf wird $_temp0 aufbewahrt';
-  }
+  String get onboarding_yourSetupDeleteOnQuit =>
+      'Ausgewählte Browserdaten werden beim Beenden gelöscht';
+
+  @override
+  String get onboarding_yourSetupDeleteOnQuitAndStart =>
+      'Ausgewählte Browserdaten werden beim Beenden und bei jedem Start gelöscht';
+
+  @override
+  String get onboarding_yourSetupHistoryNoLimit =>
+      'Der Verlauf wird ohne zeitliche Begrenzung aufbewahrt';
 
   @override
   String get onboarding_yourSetupHiddenForNowTitle => 'Vorerst ausgeblendet';
@@ -8356,9 +8374,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get onboarding_tabBarPositionTitle => 'Position der Tableiste';
 
   @override
-  String get onboarding_yourChoicesSuggestionsOff => 'Aus';
-
-  @override
   String get onboarding_yourSetupOnDoneTitle =>
       'Wird mit „Fertig“ eingeschaltet';
 
@@ -8368,7 +8383,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get onboarding_privacySecurityRowSubtitle =>
-      'Lokale Verbindungen, Fingerprinting, sicheres DNS und Sprachen für Websites';
+      'Sicheres DNS, Fingerprinting, Browserdaten, Website-Symbole und mehr';
 
   @override
   String get onboarding_addToSetupTitle => 'Zur Einrichtung hinzufügen';
@@ -9762,6 +9777,24 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settings_errorLogsTitle => 'Fehlerprotokolle';
 
   @override
+  String get settings_logLevelTrace => 'Ablaufverfolgung';
+
+  @override
+  String get settings_logLevelDebug => 'Debug';
+
+  @override
+  String get settings_logLevelInfo => 'Info';
+
+  @override
+  String get settings_logLevelWarning => 'Warnung';
+
+  @override
+  String get settings_logLevelError => 'Fehler';
+
+  @override
+  String get settings_logLevelFatal => 'Schwerwiegend';
+
+  @override
   String get settings_errorLogsKeywords => 'Protokolle, Logs, Fehler';
 
   @override
@@ -10521,9 +10554,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Installierte, deaktivierte, verfügbare und nicht unterstützte Erweiterungen durchsuchen';
 
   @override
-  String get settings_customCollectionTitle => 'Eigene Sammlung';
-
-  @override
   String get settings_customCollectionKeywords => 'Add-ons, Sammlung';
 
   @override
@@ -10765,7 +10795,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settings_homeSearchBarTabBarDescription =>
-      'Das Adressfeld der Tableiste, mit QR- und Sprachsuche';
+      'Das Adressfeld der Tableiste';
 
   @override
   String get settings_generalTitle => 'Allgemein';
@@ -11236,7 +11266,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settings_indexHomeSearchBarPlacementKeywords =>
-      'Suche, Leiste, Position, Adresse, URL, oben, unten, Tableiste, Startseite';
+      'Suche, Leiste, Position, Adresse, URL, oben, unten, Tableiste, Startseite, Layout';
 
   @override
   String get settings_indexHomeSearchBarPlacementSubtitle =>
@@ -11944,9 +11974,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Bekannte Tracker können sich nicht mit Apps auf diesem Gerät oder mit Geräten im Netzwerk verbinden';
 
   @override
-  String get settings_transferTitle => 'Exportieren & Importieren';
-
-  @override
   String get settings_transferChangeExportFolder => 'Exportordner ändern';
 
   @override
@@ -12389,6 +12416,25 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settings_searchSectionBangShortcutsKeywords => 'Bangs';
 
   @override
+  String get settings_searchBarSectionTitle => 'Suchleiste';
+
+  @override
+  String get settings_customizeSearchBarButtons =>
+      'Schaltflächen der Suchleiste anpassen';
+
+  @override
+  String get settings_customizeSearchBarButtonsKeywords =>
+      'Mikrofon, Sprache, Spracheingabe, Diktat, QR, Barcode, Kamera, scannen, Symbole, Buttons, ausblenden, entfernen, anordnen';
+
+  @override
+  String get settings_customizeSearchBarButtonsSubtitle =>
+      'Auswählen und anordnen, welche Schaltflächen Suchleisten anzeigen';
+
+  @override
+  String get settings_searchBarButtonsHint =>
+      'Zum Anordnen ziehen. Eine Schaltfläche ausschalten, um sie aus allen Suchleisten zu entfernen. Schaltflächen der Symbolleiste werden separat eingestellt.';
+
+  @override
   String get settings_searchSectionHistorySuggestionsTitle =>
       'Verlauf & Vorschläge';
 
@@ -12586,9 +12632,6 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settings_indexOnDeviceAiSubtitle =>
       'Lokale KI-Funktionen, darunter Themen- und Tab-Vorschläge';
-
-  @override
-  String get settings_ublockListsTitle => 'uBlock-Filterlisten';
 
   @override
   String get settings_ublockListsSearchHint =>
