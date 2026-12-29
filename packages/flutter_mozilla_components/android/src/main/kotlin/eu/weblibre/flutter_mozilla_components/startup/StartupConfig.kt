@@ -39,7 +39,19 @@ enum class MaintenanceAction(val id: String) {
     BACKUP("backup"),
     RESTORE_OVER("restoreOver"),
     RESTORE_CLONE("restoreClone"),
-    DELETE("delete");
+    DELETE("delete"),
+
+    /**
+     * A backup that carries only settings.
+     *
+     * It reserves maintenance exactly like [BACKUP] does — the profile has to be
+     * closed to read its preferences — and it is listed here rather than left to
+     * fall through, because [MaintenanceTaskSummary.isQuarantined] treats an id
+     * this enum does not know as a failed task. The next launch would then find
+     * nothing to do and open the browser, which is what a queued settings backup
+     * used to do.
+     */
+    SETTINGS_BACKUP("settingsBackup");
 
     companion object {
         fun tryFromId(id: String?): MaintenanceAction? = MaintenanceAction.entries.firstOrNull { it.id == id }

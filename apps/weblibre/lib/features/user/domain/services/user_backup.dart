@@ -85,7 +85,15 @@ class UserBackupService extends _$UserBackupService {
   Future<List<SafDocumentFile>> getBackupList(Uri dirUri) async {
     final files = await _safUtil.list(dirUri.toString());
     return files
-        .where((f) => !f.isDir && f.name.endsWith('.weblibre'))
+        .where(
+          (f) =>
+              !f.isDir &&
+              f.name.endsWith('.weblibre') &&
+              // Settings archives carry no profile tree, so the restore flow
+              // can only unpack them and refuse them. They stay in the folder,
+              // out of a list they cannot serve.
+              !f.name.startsWith('settings_'),
+        )
         .toList();
   }
 
