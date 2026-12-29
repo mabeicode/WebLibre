@@ -126,6 +126,42 @@ abstract final class BackupExclusions {
           'fetched again on the next run',
       recreatedOnRestore: true,
     ),
+    // Measured on a real archive instead of guessed (r12): of 35 MB staged, this
+    // one directory was 12 MB — Mozilla's revocation filter (`crlite.filter`,
+    // `data.safe.bin`) plus one `*.filter.delta` per day of updates. The browser
+    // downloads it again as soon as it runs, and nothing in it was ever the
+    // user's.
+    BackupExclusion(
+      path: 'security_state',
+      reason: 'Certificate revocation filters, downloaded again on the next run',
+      recreatedOnRestore: true,
+    ),
+    // Thumbnails of visited pages. The directory names itself: it exists so that
+    // a backup can leave it out.
+    BackupExclusion(
+      path: 'no_backup',
+      reason: 'Page thumbnails, recaptured when the pages are opened',
+      recreatedOnRestore: true,
+    ),
+    // The small-web catalogue: 5 537 sites and their category memberships, the
+    // rest fetched. Left out on the owner's call (r12) — the visits the same
+    // database holds were accepted as lost. `bang.db` next to it is *not* here:
+    // the same file carries the user's own bang rules and their history.
+    BackupExclusion(
+      path: 'databases/small_web.db',
+      reason: 'Downloaded small-web catalogue, fetched again on demand',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
+      path: 'databases/small_web.db-wal',
+      reason: 'Write-ahead log of the excluded small-web catalogue',
+      recreatedOnRestore: true,
+    ),
+    BackupExclusion(
+      path: 'databases/small_web.db-shm',
+      reason: 'Shared-memory file of the excluded small-web catalogue',
+      recreatedOnRestore: true,
+    ),
     // Add-ons. The files are megabytes and reinstallable from the add-on store;
     // the database that lists them has to go with them, or a restored profile
     // would claim add-ons whose files are not there and show them as broken.
